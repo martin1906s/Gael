@@ -1,0 +1,283 @@
+/**
+ * Keeps location monitoring in sync with the enabled alarms and permissions.
+ *
+ * - FOREGROUND: watchPositionAsync, accuracy adapted to how close the user is
+ *   to the nearest alarm edge. Always used while the app runs (the only mode in
+ *   Expo Go).
+ * - BACKGROUND (dev/production builds with "always" permission): OS geofences
+ *   for the nearest 20 alarms + a battery-friendly location-updates task with an
+ *   Android foreground service, as a robust fallback for missed region events.
+ */
+import * as Location from 'expo-location';
+import * as Notifications from 'expo-notifications';
+
+import { distanceMeters } from '@/lib/geo';
+import { useAlarms } from '@/store/alarms';
+import { palette } from '@/theme/tokens';
+import type { GeoAlarm } from '@/types/alarm';
+
+import { GEOFENCE_TASK, LOCATION_TASK, MAX_GEOFENCES, NEAR_BAND_METERS } from './constants';
+import { nearestEdgeDistance } from './evaluate';
+import { processFix } from './process';
+import { setEngineLocation, useEngineStore, type EngineMode, type PermissionState } from './status';
+import { backgroundSupported } from './tasks';
+
+// ── Permissions ──────────────────────────────────────────────────────────────
+
+export async function getPermissionState(): Promise<PermissionState> {
+  const fg = await Location.getForegroundPermissionsAsync();
+  if (fg.status !== 'granted') return fg.status === 'undetermined' ? 'undetermined' : 'denied';
+  if (!backgroundSupported) return 'foreground-only';
+  const bg = await Location.getBackgroundPermissionsAsync();
+  return bg.status === 'granted' ? 'granted' : 'foreground-only';
+}
+
+export async function requestPermissions(): Promise<{
+  foreground: boolean;
+  background: boolean;
+  notifications: boolean;
+}> {
+  const fg = await Location.requestForegroundPermissionsAsync();
+  const foreground = fg.status === 'granted';
+
+  const notif = await Notifications.requestPermissionsAsync({
+    ios: { allowAlert: true, allowSound: true, allowBadge: false },
+  });
+  const notifications =
+    notif.granted || notif.ios?.status === Notifications.IosAuthorizationStatus.PROVISIONAL;
+
+  let background = false;
+  if (foreground && backgroundSupported) {
+    // iOS/Android only offer "always" after "while using" has been granted.
+    const bg = await Location.requestBackgroundPermissionsAsync().catch(() => null);
+    background = bg?.status === 'granted';
+  }
+
+  await syncMonitoring();
+  return { foreground, background, notifications };
+}
+
+// ── Foreground watcher ───────────────────────────────────────────────────────
+
+type Band = 'near' | 'far';
+let fgSub: Location.LocationSubscription | null = null;
+let fgBand: Band | null = null;
+
+const enabledAlarms = () => useAlarms.getState().alarms.filter((a) => a.enabled);
+
+function bandFor(alarms: GeoAlarm[]): Band {
+  const loc = useEngineStore.getState().location;
+  if (!loc) return 'near'; // unknown position → be precise until we know better
+  return nearestEdgeDistance(alarms, loc) < NEAR_BAND_METERS ? 'near' : 'far';
+}
+
+async function onForegroundFix(l: Location.LocationObject) {
+  setEngineLocation(
+    {
+      latitude: l.coords.latitude,
+      longitude: l.coords.longitude,
+      accuracy: l.coords.accuracy,
+      heading: l.coords.heading,
+    },
+    l.timestamp,
+  );
+  await processFix(l.coords);
+  // Distance band changed → resubscribe with the right accuracy.
+  const alarms = enabledAlarms();
+  if (fgSub && alarms.length && bandFor(alarms) !== fgBand) scheduleSync();
+  // Many alarms → keep the 20 monitored geofences the nearest ones (re-pick every ~1 km).
+  if (
+    useEngineStore.getState().mode === 'background' &&
+    alarms.length > MAX_GEOFENCES &&
+    (!pickedFrom || distanceMeters(pickedFrom, l.coords) > 1000)
+  ) {
+    scheduleSync();
+  }
+}
+
+async function startForegroundWatch(band: Band) {
+  if (fgSub && fgBand === band) return;
+  stopForegroundWatch();
+  fgBand = band;
+  fgSub = await Location.watchPositionAsync(
+    band === 'near'
+      ? { accuracy: Location.Accuracy.High, distanceInterval: 10, timeInterval: 5_000 }
+      : { accuracy: Location.Accuracy.Balanced, distanceInterval: 50, timeInterval: 15_000 },
+    (l) => {
+      onForegroundFix(l).catch((e) => console.warn('[engine] fix', e));
+    },
+    (reason) => console.warn('[engine] watchPosition', reason),
+  );
+}
+
+function stopForegroundWatch() {
+  fgSub?.remove();
+  fgSub = null;
+  fgBand = null;
+}
+
+// ── Background (geofences + location updates) ───────────────────────────────
+
+let geofenceSig: string | null = null;
+let updatesSig: string | null = null;
+/** Where the user was when the monitored regions were last chosen. */
+let pickedFrom: { latitude: number; longitude: number } | null = null;
+
+/** The ≤20 alarms nearest to the user (iOS region-monitoring limit). */
+function pickRegions(alarms: GeoAlarm[]): Location.LocationRegion[] {
+  const loc = useEngineStore.getState().location;
+  pickedFrom = loc;
+  const sorted = loc
+    ? [...alarms].sort((a, b) => distanceMeters(loc, a) - distanceMeters(loc, b))
+    : alarms;
+  return sorted.slice(0, MAX_GEOFENCES).map((a) => ({
+    identifier: a.id,
+    latitude: a.latitude,
+    longitude: a.longitude,
+    radius: a.radius,
+    notifyOnEnter: a.triggerOn === 'enter',
+    notifyOnExit: a.triggerOn === 'exit',
+  }));
+}
+
+async function startBackground(alarms: GeoAlarm[]) {
+  const regions = pickRegions(alarms);
+  const gSig = JSON.stringify(regions);
+  if (gSig !== geofenceSig || !(await Location.hasStartedGeofencingAsync(GEOFENCE_TASK))) {
+    await Location.startGeofencingAsync(GEOFENCE_TASK, regions);
+    geofenceSig = gSig;
+  }
+
+  const n = alarms.length;
+  const uSig = String(n);
+  if (uSig !== updatesSig || !(await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK))) {
+    await Location.startLocationUpdatesAsync(LOCATION_TASK, {
+      accuracy: Location.Accuracy.Balanced,
+      distanceInterval: 40,
+      timeInterval: 30_000, // Android
+      // Batch delivery to save battery; geofences give the fast path.
+      deferredUpdatesDistance: 75,
+      deferredUpdatesInterval: 30_000,
+      activityType: Location.LocationActivityType.OtherNavigation,
+      pausesUpdatesAutomatically: false,
+      showsBackgroundLocationIndicator: false,
+      foregroundService: {
+        notificationTitle: `Avísame está vigilando ${n} ${n === 1 ? 'lugar' : 'lugares'}`,
+        notificationBody: 'Te avisaremos al llegar. Toca para abrir.',
+        notificationColor: palette.sky,
+        killServiceOnDestroy: false,
+      },
+    });
+    updatesSig = uSig;
+  }
+}
+
+async function stopBackground() {
+  geofenceSig = null;
+  updatesSig = null;
+  if (!backgroundSupported) return;
+  try {
+    if (await Location.hasStartedGeofencingAsync(GEOFENCE_TASK)) await Location.stopGeofencingAsync(GEOFENCE_TASK);
+  } catch (e) {
+    console.warn('[engine] stop geofencing', e);
+  }
+  try {
+    if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK))
+      await Location.stopLocationUpdatesAsync(LOCATION_TASK);
+  } catch (e) {
+    console.warn('[engine] stop updates', e);
+  }
+}
+
+// ── Sync ─────────────────────────────────────────────────────────────────────
+
+let syncing: Promise<void> = Promise.resolve();
+let syncTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** Debounced sync (store changes often come in bursts). */
+export function scheduleSync(delay = 250) {
+  if (syncTimer) clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => {
+    syncTimer = null;
+    syncMonitoring().catch((e) => console.warn('[engine] sync', e));
+  }, delay);
+}
+
+/** Bring monitoring in line with alarms + permissions. Calls never overlap. */
+export function syncMonitoring(): Promise<void> {
+  const run = syncing.then(doSync, doSync);
+  syncing = run.catch(() => {});
+  return run;
+}
+
+async function doSync() {
+  const permission = await getPermissionState().catch((): PermissionState => 'denied');
+  const alarms = enabledAlarms();
+  let mode: EngineMode = 'off';
+
+  if (alarms.length > 0 && (permission === 'granted' || permission === 'foreground-only')) {
+    try {
+      await startForegroundWatch(bandFor(alarms));
+      mode = 'foreground';
+    } catch (e) {
+      console.warn('[engine] foreground watch', e);
+    }
+    if (permission === 'granted' && backgroundSupported) {
+      try {
+        await startBackground(alarms);
+        mode = 'background';
+      } catch (e) {
+        console.warn('[engine] background start', e);
+        await stopBackground();
+      }
+    } else {
+      await stopBackground();
+    }
+  } else {
+    stopForegroundWatch();
+    await stopBackground();
+  }
+
+  useEngineStore.setState({ permission, mode });
+
+  // Seed inside/outside state for newly added alarms from a recent fix, so a
+  // stationary user doesn't have to move before the engine knows where they are.
+  const { location, locationAt } = useEngineStore.getState();
+  if (mode !== 'off' && location && locationAt && Date.now() - locationAt < 2 * 60_000) {
+    await processFix(location);
+  }
+}
+
+// ── One-off fix (for UI before monitoring has produced one) ─────────────────
+
+let oneOff: Promise<void> | null = null;
+
+export function requestOneOffFix(): Promise<void> {
+  oneOff ??= (async () => {
+    try {
+      const perm = await Location.getForegroundPermissionsAsync();
+      if (perm.status !== 'granted') return;
+      const set = (l: Location.LocationObject) =>
+        setEngineLocation(
+          {
+            latitude: l.coords.latitude,
+            longitude: l.coords.longitude,
+            accuracy: l.coords.accuracy,
+            heading: l.coords.heading,
+          },
+          l.timestamp,
+        );
+      const last = await Location.getLastKnownPositionAsync({ maxAge: 5 * 60_000 });
+      if (last && !useEngineStore.getState().location) set(last);
+      const fresh = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      // Don't overwrite a newer fix from the watcher.
+      const at = useEngineStore.getState().locationAt;
+      if (!at || fresh.timestamp >= at) set(fresh);
+    } catch (e) {
+      console.warn('[engine] one-off fix', e);
+    } finally {
+      oneOff = null;
+    }
+  })();
+  return oneOff;
+}

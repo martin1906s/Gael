@@ -1,3 +1,4 @@
+import type { AlarmIcon } from '@/theme/alarm-icons';
 import type { AlarmColor } from '@/theme/tokens';
 
 export type TriggerOn = 'enter' | 'exit';
@@ -5,7 +6,8 @@ export type TriggerOn = 'enter' | 'exit';
 export interface GeoAlarm {
   id: string;
   name: string;
-  emoji: string;
+  /** Place icon key (see theme/alarm-icons). */
+  icon: AlarmIcon;
   color: AlarmColor;
   latitude: number;
   longitude: number;
@@ -35,7 +37,8 @@ export interface HistoryEntry {
   id: string;
   alarmId: string;
   alarmName: string;
-  emoji: string;
+  icon: AlarmIcon;
+  color?: AlarmColor;
   at: number;
   latitude: number;
   longitude: number;

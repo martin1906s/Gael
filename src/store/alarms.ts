@@ -3,9 +3,11 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { uid } from '@/lib/env';
+import { emojiToIcon, isAlarmIcon, type AlarmIcon } from '@/theme/alarm-icons';
 import type { GeoAlarm, HistoryEntry, NewGeoAlarm } from '@/types/alarm';
 
 export const ALARMS_STORAGE_KEY = 'avisame.alarms.v1';
+export const ALARMS_STORAGE_VERSION = 2;
 
 interface AlarmsState {
   alarms: GeoAlarm[];
@@ -22,6 +24,24 @@ interface AlarmsState {
   markTriggered: (id: string, at: { latitude: number; longitude: number }) => void;
   setRinging: (id: string | null) => void;
   clearHistory: () => void;
+}
+
+/** v1 stored an `emoji` string; v2 stores an `icon` key. */
+const toIcon = (o: { icon?: unknown; emoji?: unknown }): AlarmIcon =>
+  isAlarmIcon(o.icon) ? o.icon : (emojiToIcon[String(o.emoji ?? '')] ?? 'pin');
+
+/** Upgrades a persisted alarms state of any older version (also used by the engine's headless reader). */
+export function migrateAlarmsState(state: unknown): { alarms: GeoAlarm[]; history: HistoryEntry[] } {
+  const s = (state ?? {}) as { alarms?: Record<string, unknown>[]; history?: Record<string, unknown>[] };
+  const alarms = (s.alarms ?? []).map((a) => {
+    const { emoji: _e, ...rest } = a;
+    return { ...rest, icon: toIcon(a) } as unknown as GeoAlarm;
+  });
+  const history = (s.history ?? []).map((h) => {
+    const { emoji: _e, ...rest } = h;
+    return { ...rest, icon: toIcon(h) } as unknown as HistoryEntry;
+  });
+  return { alarms, history };
 }
 
 export const useAlarms = create<AlarmsState>()(
@@ -62,7 +82,15 @@ export const useAlarms = create<AlarmsState>()(
               : a,
           ),
           history: [
-            { id: uid(), alarmId: id, alarmName: alarm.name, emoji: alarm.emoji, at: now, ...at },
+            {
+              id: uid(),
+              alarmId: id,
+              alarmName: alarm.name,
+              icon: alarm.icon,
+              color: alarm.color,
+              at: now,
+              ...at,
+            },
             ...get().history,
           ].slice(0, 100),
         });
@@ -72,8 +100,10 @@ export const useAlarms = create<AlarmsState>()(
     }),
     {
       name: ALARMS_STORAGE_KEY,
+      version: ALARMS_STORAGE_VERSION,
       storage: createJSONStorage(() => AsyncStorage),
       partialize: (s) => ({ alarms: s.alarms, history: s.history }),
+      migrate: (persisted) => migrateAlarmsState(persisted) as unknown as AlarmsState,
       onRehydrateStorage: () => () => useAlarms.setState({ hydrated: true }),
     },
   ),

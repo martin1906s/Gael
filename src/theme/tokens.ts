@@ -1,98 +1,135 @@
 /**
- * Avísame design tokens — minimal cartoon × Apple.
- * Soft pastel surfaces, thick friendly outlines, rounded Nunito type,
- * generous radii and spring-driven motion.
+ * Avísame design tokens — "calm precision".
+ * Apple-inspired: neutral grouped backgrounds, hairline separators,
+ * soft layered shadows, Inter type with tight display tracking,
+ * a single confident accent and muted, sophisticated pin colors.
+ * No outlines, no sticker shadows, no emoji.
  */
-import { Platform } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 
 export const palette = {
-  ink: '#1D1B2F', // cartoon outline / primary text
-  inkSoft: '#5B5874',
-  inkMuted: '#9A97B0',
-  paper: '#FFF9F1', // warm app background
-  card: '#FFFFFF',
-  line: '#ECE6DA',
+  ink: '#0B0B12', // primary text
+  inkSoft: '#4A4A55', // secondary text
+  inkMuted: '#8E8E98', // tertiary text / placeholders
+  paper: '#F4F4F7', // grouped app background
+  card: '#FFFFFF', // elevated surfaces
+  elevated: '#FFFFFF',
+  line: '#E6E6EC', // hairline separators
+  fill: '#ECECF1', // neutral control fill (segmented, tracks)
 
-  sky: '#5B8CFF', // primary
-  skySoft: '#E3EBFF',
-  mint: '#3DD9A4', // active / success
-  mintSoft: '#DDF8EE',
-  coral: '#FF6B5B', // alarm / danger
-  coralSoft: '#FFE3DF',
-  sun: '#FFC94A', // warning / highlight
-  sunSoft: '#FFF2CC',
-  grape: '#A07CFF',
-  grapeSoft: '#EEE6FF',
-  bubble: '#FF8FC7',
-  bubbleSoft: '#FFE4F2',
+  accent: '#2F6BFF', // brand accent
+  accentSoft: '#E6EEFF',
+
+  // Pin colors (keys are persisted with alarms — keep names stable)
+  sky: '#2F6BFF',
+  skySoft: '#E6EEFF',
+  mint: '#12B886',
+  mintSoft: '#DFF6EE',
+  coral: '#F0444F',
+  coralSoft: '#FDE6E8',
+  sun: '#F59F0B',
+  sunSoft: '#FEF1DA',
+  grape: '#7C5CFA',
+  grapeSoft: '#EEE9FF',
+  bubble: '#475569', // graphite
+  bubbleSoft: '#E8EBF0',
+
+  success: '#12B886',
+  danger: '#F0444F',
+  warning: '#F59F0B',
 } as const;
 
 export const darkPalette = {
   ...palette,
-  ink: '#F4F1FF',
-  inkSoft: '#C4C0DA',
-  inkMuted: '#8784A0',
-  paper: '#14131F',
-  card: '#1F1E2E',
-  line: '#2E2C42',
-  skySoft: '#22294A',
-  mintSoft: '#173A31',
-  coralSoft: '#3D1F1F',
-  sunSoft: '#3A321A',
-  grapeSoft: '#2C2347',
-  bubbleSoft: '#3A1F30',
+  ink: '#F5F5F7',
+  inkSoft: '#B4B4BE',
+  inkMuted: '#7C7C86',
+  paper: '#000000',
+  card: '#151518',
+  elevated: '#1E1E23',
+  line: '#26262C',
+  fill: '#232329',
+  accent: '#4C82FF',
+  accentSoft: '#15213D',
+  sky: '#4C82FF',
+  skySoft: '#15213D',
+  mintSoft: '#0E2C23',
+  coralSoft: '#351416',
+  sunSoft: '#33240A',
+  grapeSoft: '#231B3D',
+  bubble: '#94A3B8',
+  bubbleSoft: '#1E232B',
 } as const;
 
 export type Palette = { [K in keyof typeof palette]: string };
 
-/** Colors a user can pick for an alarm pin. */
+/** Colors a user can pick for an alarm pin (persisted keys). */
 export const alarmColors = ['sky', 'mint', 'coral', 'sun', 'grape', 'bubble'] as const;
 export type AlarmColor = (typeof alarmColors)[number];
 
-/** Emojis a user can pick for an alarm pin. */
-export const alarmEmojis = ['📍', '🏠', '🏢', '🚉', '🚌', '🛒', '🏫', '☕️', '🏋️', '🌳', '🏖️', '✈️'] as const;
+export const alarmColorLabels: Record<AlarmColor, string> = {
+  sky: 'Azul',
+  mint: 'Verde',
+  coral: 'Rojo',
+  sun: 'Ámbar',
+  grape: 'Violeta',
+  bubble: 'Grafito',
+};
 
-export const radius = { sm: 12, md: 18, lg: 26, xl: 34, pill: 999 } as const;
+export const radius = { sm: 10, md: 14, lg: 20, xl: 28, pill: 999 } as const;
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const;
 
-/** Cartoon outline width used across cards, buttons and pins. */
-export const stroke = 2.5;
+/** Hairline border width (separators, subtle card edges). */
+export const hairline = StyleSheet.hairlineWidth;
+/** @deprecated kept for compatibility — equals hairline. */
+export const stroke = hairline;
 
 export const fonts = {
-  regular: 'Nunito_500Medium',
-  semibold: 'Nunito_700Bold',
-  bold: 'Nunito_800ExtraBold',
-  black: 'Nunito_900Black',
+  regular: 'Inter_400Regular',
+  medium: 'Inter_500Medium',
+  semibold: 'Inter_600SemiBold',
+  bold: 'Inter_700Bold',
+  black: 'Inter_800ExtraBold',
 } as const;
 
+/** Apple-like type scale (sizes follow iOS Dynamic Type "Large"). */
 export const type = {
-  hero: { fontFamily: fonts.black, fontSize: 40, lineHeight: 44, letterSpacing: -0.8 },
-  title: { fontFamily: fonts.black, fontSize: 28, lineHeight: 32, letterSpacing: -0.4 },
-  headline: { fontFamily: fonts.bold, fontSize: 20, lineHeight: 24, letterSpacing: -0.2 },
-  body: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 22 },
-  bodyBold: { fontFamily: fonts.semibold, fontSize: 16, lineHeight: 22 },
-  caption: { fontFamily: fonts.semibold, fontSize: 13, lineHeight: 16, letterSpacing: 0.1 },
+  hero: { fontFamily: fonts.bold, fontSize: 40, lineHeight: 46, letterSpacing: -1.2 },
+  largeTitle: { fontFamily: fonts.bold, fontSize: 34, lineHeight: 41, letterSpacing: -0.9 },
+  title: { fontFamily: fonts.bold, fontSize: 26, lineHeight: 32, letterSpacing: -0.6 },
+  headline: { fontFamily: fonts.semibold, fontSize: 17, lineHeight: 22, letterSpacing: -0.3 },
+  body: { fontFamily: fonts.regular, fontSize: 16, lineHeight: 22, letterSpacing: -0.2 },
+  bodyBold: { fontFamily: fonts.semibold, fontSize: 16, lineHeight: 22, letterSpacing: -0.2 },
+  callout: { fontFamily: fonts.medium, fontSize: 15, lineHeight: 20, letterSpacing: -0.2 },
+  caption: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 17, letterSpacing: -0.05 },
+  overline: { fontFamily: fonts.semibold, fontSize: 12, lineHeight: 16, letterSpacing: 0.6 },
+  mono: { fontFamily: fonts.semibold, fontSize: 15, lineHeight: 20, letterSpacing: 0, fontVariant: ['tabular-nums'] as ('tabular-nums')[] },
 } as const;
 
-/** Offset "sticker" shadow: solid ink block under the element (cartoon depth). */
-export const cartoonShadow = (color: string = palette.ink, offset = 4) =>
+/** Layered soft shadow (Apple-style elevation). level 1 = cards, 2 = floating, 3 = sheets/modals. */
+export const elevation = (level: 1 | 2 | 3 = 1) =>
   Platform.select({
-    ios: { shadowColor: color, shadowOffset: { width: 0, height: offset }, shadowOpacity: 1, shadowRadius: 0 },
-    android: { elevation: 0 },
+    ios: {
+      shadowColor: '#0B0B12',
+      shadowOffset: { width: 0, height: level * 4 },
+      shadowOpacity: 0.05 + level * 0.025,
+      shadowRadius: level * 8,
+    },
+    android: { elevation: level * 3 },
     default: {},
   });
 
-/** Soft Apple-style ambient shadow. */
-export const softShadow = Platform.select({
-  ios: { shadowColor: '#1D1B2F', shadowOffset: { width: 0, height: 10 }, shadowOpacity: 0.12, shadowRadius: 24 },
-  android: { elevation: 6 },
-  default: {},
-});
+/** @deprecated use elevation(). Kept so older code compiles; now a soft shadow. */
+export const cartoonShadow = (_color?: string, _offset?: number) => elevation(1);
+export const softShadow = elevation(2);
 
 /** Reanimated spring presets (Apple-like: critically damped, quick). */
 export const springs = {
-  snappy: { damping: 18, stiffness: 260, mass: 0.8 },
-  gentle: { damping: 20, stiffness: 140, mass: 1 },
-  bouncy: { damping: 11, stiffness: 180, mass: 0.9 },
-  press: { damping: 15, stiffness: 400, mass: 0.6 },
+  snappy: { damping: 22, stiffness: 300, mass: 0.8 },
+  gentle: { damping: 24, stiffness: 160, mass: 1 },
+  bouncy: { damping: 14, stiffness: 200, mass: 0.9 },
+  press: { damping: 20, stiffness: 450, mass: 0.6 },
 } as const;
+
+/** Durations (ms) for timing-based motion. */
+export const durations = { fast: 160, base: 240, slow: 420 } as const;

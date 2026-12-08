@@ -1,5 +1,9 @@
 This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
 
+## Design (mandatory)
+
+Every UI change must follow the global design rule in [DESIGN.md](DESIGN.md): Apple first-party quality, tokens from `src/theme/tokens.ts`, Lucide icons, no emojis, no cartoon styling. Read it before touching any screen, component or asset.
+
 ## Expo has changed — do not trust your training data
 
 Expo ships breaking changes every SDK release. APIs you remember are likely renamed, moved, or removed. Before writing any code that touches an Expo, EAS, or React Native API:
