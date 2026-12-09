@@ -8,24 +8,25 @@ import Animated, {
 
 import { Icon } from '@/components/ui/icon';
 import type { AlarmIcon } from '@/theme/alarm-icons';
+import { hairline } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
 
 /** Colored head diameter. */
 const HEAD = 42;
-/** White ring around the head. */
-const RING = 3;
+/** Specular ring around the head. */
+const RING = 2.5;
 const OUTER = HEAD + RING * 2;
-/** Thin stem between head and ground point. */
-const STEM_H = 14;
+/** Tapered stem between head and ground point. */
+const STEM_H = 15;
 const STEM_W = 2.5;
 /** Box the pin is drawn in; its bottom-center is the exact pin point. */
-const BOX_W = 64;
+const BOX_W = 68;
 const BOX_H = OUTER + STEM_H - 2;
 /** Max lift in points while the map is moving. */
 const LIFT = 16;
 
 export interface PlacePinProps {
-  /** Fill color (already resolved, e.g. colors.coral). */
+  /** Fill color (already resolved, e.g. colors.sky). */
   color: string;
   icon: AlarmIcon;
   /**
@@ -36,10 +37,9 @@ export interface PlacePinProps {
 }
 
 /**
- * Apple Maps-like marker: alarm-colored disc with a white place glyph, a white
- * ring and soft shadow, sitting on a thin stem with a ground shadow ellipse.
- * Render inside an absolutely-filled, centered container: the stem's foot lands
- * exactly on the container's center.
+ * Apple Find My / Maps precision marker:
+ * mineral-toned disc with crisp white rim, subtle inner highlight, metallic stem,
+ * ground contact shadow, and a meter-accurate target reticle that appears while panning.
  */
 export function PlacePin({ color, icon, lift }: PlacePinProps) {
   const { dark } = useTheme();
@@ -51,10 +51,9 @@ export function PlacePin({ color, icon, lift }: PlacePinProps) {
     return {
       transform: [
         { translateY: -up * LIFT },
-        // Scale around the foot: shift down, scale, shift back.
         { translateY: BOX_H / 2 },
-        { scaleX: 1 - settle * 0.08 + up * 0.03 },
-        { scaleY: 1 + settle * 0.12 + up * 0.03 },
+        { scaleX: 1 - settle * 0.07 + up * 0.03 },
+        { scaleY: 1 + settle * 0.1 + up * 0.03 },
         { translateY: -BOX_H / 2 },
       ],
     };
@@ -63,33 +62,46 @@ export function PlacePin({ color, icon, lift }: PlacePinProps) {
   const groundStyle = useAnimatedStyle(() => {
     const l = Math.max(lift.get(), 0);
     return {
-      opacity: interpolate(l, [0, 1], [0.32, 0.14], Extrapolation.CLAMP),
-      transform: [{ scale: interpolate(l, [0, 1], [1, 0.6], Extrapolation.CLAMP) }],
+      opacity: interpolate(l, [0, 1], [0.28, 0.12], Extrapolation.CLAMP),
+      transform: [{ scale: interpolate(l, [0, 1], [1, 0.55], Extrapolation.CLAMP) }],
     };
   });
 
-  const pointStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(lift.get(), [0, 0.5], [0, 1], Extrapolation.CLAMP),
-  }));
+  const reticleStyle = useAnimatedStyle(() => {
+    const l = Math.max(lift.get(), 0);
+    return {
+      opacity: interpolate(l, [0, 0.35, 1], [0, 0.75, 1], Extrapolation.CLAMP),
+      transform: [{ scale: interpolate(l, [0, 1], [0.6, 1], Extrapolation.CLAMP) }],
+    };
+  });
 
   return (
     <View pointerEvents="none" style={styles.frame}>
       <Animated.View style={[styles.ground, groundStyle]} />
+
+      {/* Precision ground reticle revealed when the pin lifts */}
       <Animated.View
-        style={[styles.point, { backgroundColor: dark ? '#F5F5F7' : '#1C1C1E' }, pointStyle]}
-      />
+        style={[
+          styles.reticleRing,
+          { borderColor: color },
+          reticleStyle,
+        ]}>
+        <View style={[styles.reticleDot, { backgroundColor: dark ? '#F5F5F7' : '#09090D' }]} />
+      </Animated.View>
+
       <Animated.View style={[styles.box, pinStyle]}>
         <View
           style={[
             styles.stem,
             {
-              backgroundColor: dark ? 'rgba(235,235,245,0.85)' : 'rgba(60,60,67,0.7)',
+              backgroundColor: dark ? 'rgba(245,245,247,0.88)' : 'rgba(28,28,34,0.78)',
             },
           ]}
         />
         <View style={styles.ring}>
           <View style={[styles.head, { backgroundColor: color }]}>
-            <Icon name={icon} size={20} color="#FFFFFF" strokeWidth={2.25} />
+            <View style={styles.innerRim} />
+            <Icon name={icon} size={19} color="#FFFFFF" strokeWidth={2.15} />
           </View>
         </View>
       </Animated.View>
@@ -122,9 +134,9 @@ const styles = StyleSheet.create({
     ...Platform.select({
       ios: {
         shadowColor: '#000000',
-        shadowOffset: { width: 0, height: 3 },
+        shadowOffset: { width: 0, height: 4 },
         shadowOpacity: 0.22,
-        shadowRadius: 6,
+        shadowRadius: 8,
       },
       android: { elevation: 6 },
       default: {},
@@ -137,9 +149,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  innerRim: {
+    ...StyleSheet.absoluteFill,
+    borderRadius: HEAD / 2,
+    borderWidth: hairline,
+    borderColor: 'rgba(255,255,255,0.28)',
+  },
   stem: {
     position: 'absolute',
-    top: OUTER - 4,
+    top: OUTER - 3,
     width: STEM_W,
     height: STEM_H + 2,
     borderRadius: STEM_W / 2,
@@ -152,9 +170,17 @@ const styles = StyleSheet.create({
     borderRadius: 7,
     backgroundColor: '#000000',
   },
-  point: {
+  reticleRing: {
     position: 'absolute',
-    top: BOX_H - 2,
+    top: BOX_H - 9,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  reticleDot: {
     width: 4,
     height: 4,
     borderRadius: 2,

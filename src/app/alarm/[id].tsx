@@ -1,7 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Platform, StyleSheet, View } from 'react-native';
-import MapView, { Circle, Marker, PROVIDER_DEFAULT } from 'react-native-maps';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
   Extrapolation,
   FadeIn,
@@ -15,23 +14,24 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EmptyState } from '@/components/empty-state';
-import { PlacePin } from '@/components/home-map';
-import { darkMapStyle, lightMapStyle } from '@/components/map/map-style';
+import { GaelMap } from '@/components/map/gael-map';
+import { showModal } from '@/components/ui/action-modal';
 import { AppText } from '@/components/ui/app-text';
 import { Switch } from '@/components/ui/cartoon-switch';
 import { SCREEN_MARGIN } from '@/components/ui/glass-header';
+import { Icon } from '@/components/ui/icon';
 import { IconButton } from '@/components/ui/icon-button';
 import { IconTile } from '@/components/ui/icon-tile';
-import { ListRow, ListSection } from '@/components/ui/list';
+import { PressableScale } from '@/components/ui/pressable-scale';
 import { useHaptics } from '@/components/ui/use-haptics';
 import { previewAlarm, useEngineStatus } from '@/engine';
 import { deltaForRadius, distanceMeters, formatDistance } from '@/lib/geo';
 import { relativeTime } from '@/lib/time';
 import { useAlarms } from '@/store/alarms';
+import { fonts, hairline, radius, space, springs } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
-import { radius, space, springs } from '@/theme/tokens';
 
-const HERO = 300;
+const HERO = 310;
 const NEAR_KM = 30;
 
 export default function AlarmDetailScreen() {
@@ -45,18 +45,19 @@ export default function AlarmDetailScreen() {
   const remove = useAlarms((s) => s.remove);
   const { location } = useEngineStatus();
   const [testing, setTesting] = useState(false);
+  const [satellite, setSatellite] = useState(false);
 
   const scrollY = useSharedValue(0);
   const onScroll = useAnimatedScrollHandler((e) => {
     scrollY.set(e.contentOffset.y);
   });
-  // Map stretches on pull-down and parallaxes on scroll.
+
   const heroStyle = useAnimatedStyle(() => {
     const y = scrollY.get();
     return {
       transform: [
-        { translateY: y < 0 ? y / 2 : y * 0.45 },
-        { scale: interpolate(y, [-200, 0], [1.4, 1], Extrapolation.CLAMP) },
+        { translateY: y < 0 ? y / 2 : y * 0.42 },
+        { scale: interpolate(y, [-200, 0], [1.38, 1], Extrapolation.CLAMP) },
       ],
     };
   });
@@ -66,7 +67,7 @@ export default function AlarmDetailScreen() {
       <View style={[styles.root, styles.missing, { backgroundColor: colors.paper }]}>
         <EmptyState
           icon="locationOff"
-          title="Esta alarma ya no existe"
+          title="Este destino ya no existe"
           action={{ title: 'Volver', icon: 'back', onPress: () => router.back() }}
         />
       </View>
@@ -81,17 +82,24 @@ export default function AlarmDetailScreen() {
 
   const confirmDelete = () => {
     haptics.warning();
-    Alert.alert('¿Eliminar alarma?', `«${alarm.name}» se borrará.`, [
-      { text: 'Cancelar', style: 'cancel' },
-      {
-        text: 'Eliminar',
-        style: 'destructive',
-        onPress: () => {
-          router.back();
-          remove(alarm.id);
+    showModal({
+      icon: 'trash',
+      tone: 'danger',
+      title: '¿Eliminar destino?',
+      description: `«${alarm.name}» se eliminará y dejará de vigilarte.`,
+      actions: [
+        { label: 'Cancelar', variant: 'cancel' },
+        {
+          label: 'Eliminar',
+          variant: 'destructive',
+          icon: 'trash',
+          onPress: () => {
+            router.back();
+            remove(alarm.id);
+          },
         },
-      },
-    ]);
+      ],
+    });
   };
 
   const test = async () => {
@@ -99,7 +107,13 @@ export default function AlarmDetailScreen() {
     try {
       await previewAlarm(alarm.id);
     } catch (e) {
-      Alert.alert('No se pudo probar', e instanceof Error ? e.message : 'Inténtalo de nuevo.');
+      showModal({
+        icon: 'info',
+        tone: 'warning',
+        title: 'No se pudo probar',
+        description: e instanceof Error ? e.message : 'Inténtalo de nuevo en un momento.',
+        actions: [{ label: 'Entendido', variant: 'primary' }],
+      });
     } finally {
       setTesting(false);
     }
@@ -111,7 +125,13 @@ export default function AlarmDetailScreen() {
       : FadeInDown.springify()
           .damping(springs.gentle.damping)
           .stiffness(springs.gentle.stiffness)
-          .delay(60 + i * 40);
+          .delay(50 + i * 35);
+
+  // Distance only earns a column when it is useful (near or inside).
+  const thirdStat =
+    near && distance !== null
+      ? { label: 'DISTANCIA', value: inside ? 'En destino' : formatDistance(distance - alarm.radius), accent: inside }
+      : null;
 
   return (
     <View style={[styles.root, { backgroundColor: colors.paper }]}>
@@ -120,115 +140,234 @@ export default function AlarmDetailScreen() {
         scrollEventThrottle={16}
         contentContainerStyle={{ paddingBottom: insets.bottom + space.xxl }}
         showsVerticalScrollIndicator={false}>
-        <Animated.View style={[styles.hero, { height: HERO + insets.top }, heroStyle]} pointerEvents="none">
-          <MapView
-            style={StyleSheet.absoluteFill}
-            provider={PROVIDER_DEFAULT}
+        {/* Full-bleed parallax map stage */}
+        <Animated.View
+          style={[styles.hero, { height: HERO + insets.top }, heroStyle]}
+          pointerEvents="none">
+          <GaelMap
             initialRegion={{
               latitude: alarm.latitude,
               longitude: alarm.longitude,
               ...deltaForRadius(alarm.radius, alarm.latitude),
             }}
-            scrollEnabled={false}
-            zoomEnabled={false}
-            pitchEnabled={false}
-            rotateEnabled={false}
-            toolbarEnabled={false}
+            interactive={false}
+            satellite={satellite}
             showsUserLocation={!!location}
-            showsMyLocationButton={false}
-            showsPointsOfInterests={false}
-            userInterfaceStyle={dark ? 'dark' : 'light'}
-            customMapStyle={Platform.OS === 'android' ? (dark ? darkMapStyle : lightMapStyle) : undefined}
-            mapPadding={{ top: insets.top, right: 0, bottom: radius.xl, left: 0 }}>
-            <Circle center={alarm} radius={alarm.radius} strokeWidth={1.5} strokeColor={tint} fillColor={`${tint}26`} />
-            <Marker coordinate={alarm} anchor={{ x: 0.5, y: 0.5 }}>
-              <PlacePin alarm={alarm} size={36} />
-            </Marker>
-          </MapView>
+            userLocation={location}
+            padding={{ top: insets.top, bottom: radius.xl }}
+            attributionInset={{ bottom: radius.xl + 2 }}
+            circles={[
+              {
+                id: alarm.id,
+                center: alarm,
+                radius: alarm.radius,
+                color: tint,
+                strokeWidth: 1.75,
+                strokeOpacity: satellite ? 0.92 : 0.72,
+                fillOpacity: satellite ? 0.2 : dark ? 0.16 : 0.1,
+              },
+            ]}
+            markers={[
+              {
+                id: alarm.id,
+                coordinate: alarm,
+                color: tint,
+                icon: alarm.icon,
+                size: 34,
+                dimmed: !alarm.enabled,
+                accessibilityLabel: alarm.name,
+              },
+            ]}
+          />
         </Animated.View>
 
-        <View style={[styles.sheet, { backgroundColor: colors.paper }]}>
+        {/* Continuous open sheet — zero nested card boxes */}
+        <View
+          style={[
+            styles.sheet,
+            {
+              backgroundColor: colors.paper,
+              borderTopColor: dark ? colors.line : 'transparent',
+            },
+          ]}>
+          {/* Header + inline Active Switch */}
           <Animated.View entering={enter(0)} style={styles.head}>
-            <IconTile icon={alarm.icon} color={tint} background={soft} size={52} iconSize={26} />
+            <IconTile
+              icon={alarm.icon}
+              color={alarm.enabled ? tint : colors.inkMuted}
+              background={alarm.enabled ? soft : colors.fill}
+              size={48}
+              iconSize={23}
+            />
             <View style={styles.headText}>
               <AppText variant="title" numberOfLines={2}>
                 {alarm.name}
               </AppText>
               {alarm.address ? (
-                <AppText variant="callout" color={colors.inkSoft} numberOfLines={1}>
+                <AppText variant="caption" color={colors.inkSoft} numberOfLines={2}>
                   {alarm.address}
                 </AppText>
               ) : null}
             </View>
+            <Switch
+              value={alarm.enabled}
+              onValueChange={(v) => toggle(alarm.id, v)}
+              accessibilityLabel="Destino activo"
+            />
           </Animated.View>
 
-          <Animated.View entering={enter(1)}>
-            <ListSection inset={16}>
-              <ListRow
-                title="Activa"
-                trailing={
-                  <Switch value={alarm.enabled} onValueChange={(v) => toggle(alarm.id, v)} accessibilityLabel="Activa" />
-                }
-              />
-            </ListSection>
+          {/* Architectural 3-column telemetry strip separated only by hairlines */}
+          <Animated.View
+            entering={enter(1)}
+            style={[styles.telemetry, { borderColor: colors.line }]}>
+            <View style={styles.stat}>
+              <AppText variant="overline" color={colors.inkMuted}>
+                RADIO
+              </AppText>
+              <AppText variant="headline" tabular>
+                {formatDistance(alarm.radius)}
+              </AppText>
+            </View>
+
+            <View style={[styles.vSep, { backgroundColor: colors.line }]} />
+
+            <View style={styles.stat}>
+              <AppText variant="overline" color={colors.inkMuted}>
+                AVISO
+              </AppText>
+              <AppText variant="headline">
+                {alarm.triggerOn === 'enter' ? 'Al llegar' : 'Al salir'}
+              </AppText>
+            </View>
+
+            {thirdStat ? (
+              <>
+                <View style={[styles.vSep, { backgroundColor: colors.line }]} />
+                <View style={styles.stat}>
+                  <AppText variant="overline" color={colors.inkMuted}>
+                    {thirdStat.label}
+                  </AppText>
+                  <AppText variant="headline" tabular color={thirdStat.accent ? colors.accent : colors.ink}>
+                    {thirdStat.value}
+                  </AppText>
+                </View>
+              </>
+            ) : null}
           </Animated.View>
 
-          <Animated.View entering={enter(2)}>
-            <ListSection>
-              <ListRow icon="radius" title="Radio" iconTone="neutral" value={formatDistance(alarm.radius)} />
-              <ListRow
-                icon={alarm.triggerOn === 'enter' ? 'target' : 'route'}
-                title="Suena" iconTone="neutral"
-                value={alarm.triggerOn === 'enter' ? 'Al llegar' : 'Al salir'}
-              />
-              <ListRow
-                icon={alarm.loud ? 'alarm' : 'bellIdle'}
-                title="Aviso" iconTone="neutral"
-                value={alarm.loud ? 'Alarma' : 'Notificación'}
-              />
-              {alarm.oneShot ? <ListRow icon="repeat" title="Repetir" iconTone="neutral" value="Solo una vez" /> : null}
-              {near && distance !== null ? (
-                <ListRow
-                  icon="location"
-                  title="Distancia" iconTone="neutral"
-                  value={inside ? 'Estás dentro' : formatDistance(distance - alarm.radius)}
-                />
+          {/* Optional secondary details as open hairline rows (only when applicable) */}
+          {alarm.oneShot || alarm.speak || alarm.lastTriggeredAt ? (
+            <Animated.View entering={enter(2)} style={styles.detailsList}>
+              {alarm.oneShot ? (
+                <OpenDetailRow label="Frecuencia" value="Solo una vez" />
+              ) : null}
+              {alarm.speak ? (
+                <OpenDetailRow label="Voz" value="Anunciar al llegar" />
               ) : null}
               {alarm.lastTriggeredAt ? (
-                <ListRow icon="clock" title="Última vez" iconTone="neutral" value={relativeTime(alarm.lastTriggeredAt)} />
+                <OpenDetailRow
+                  label="Última activación"
+                  value={relativeTime(alarm.lastTriggeredAt)}
+                />
               ) : null}
-            </ListSection>
-          </Animated.View>
-
-          {alarm.note ? (
-            <Animated.View entering={enter(3)}>
-              <ListSection header="Nota" inset={16}>
-                <View style={styles.note}>
-                  <AppText variant="body">{alarm.note}</AppText>
-                </View>
-              </ListSection>
             </Animated.View>
           ) : null}
 
+          {/* Editorial Note without a box */}
+          {alarm.note ? (
+            <Animated.View entering={enter(3)} style={styles.noteWrap}>
+              <View style={[styles.noteAccent, { backgroundColor: tint }]} />
+              <View style={styles.noteBody}>
+                <AppText variant="overline" color={colors.inkMuted}>
+                  NOTA
+                </AppText>
+                <AppText variant="body" color={colors.ink}>
+                  {alarm.note}
+                </AppText>
+              </View>
+            </Animated.View>
+          ) : null}
+
+          {/* Clean inline actions */}
           <Animated.View entering={enter(4)} style={styles.actions}>
-            <ListSection>
-              <ListRow
-                icon="edit"
-                title="Editar"
+            <View style={styles.actionRow}>
+              <PressableScale
                 onPress={() => router.push({ pathname: '/create', params: { id: alarm.id } })}
-              />
-              <ListRow icon="play" title="Probar alarma" onPress={test} loading={testing} chevron={false} />
-            </ListSection>
-            <ListSection>
-              <ListRow icon="trash" title="Eliminar alarma" destructive onPress={confirmDelete} chevron={false} />
-            </ListSection>
+                haptic="light"
+                accessibilityRole="button"
+                accessibilityLabel="Editar destino"
+                style={[styles.actionBtn, { backgroundColor: colors.ink }]}>
+                <Icon name="edit" size={17} color={colors.paper} strokeWidth={2.1} />
+                <AppText variant="callout" color={colors.paper} style={styles.semibold}>
+                  Editar
+                </AppText>
+              </PressableScale>
+
+              <PressableScale
+                onPress={test}
+                disabled={testing}
+                haptic="light"
+                accessibilityRole="button"
+                accessibilityLabel="Probar alarma"
+                style={[styles.actionBtn, { backgroundColor: colors.fill }]}>
+                {testing ? (
+                  <ActivityIndicator size="small" color={colors.ink} />
+                ) : (
+                  <>
+                    <Icon name="play" size={17} color={colors.ink} strokeWidth={2.1} />
+                    <AppText variant="callout" color={colors.ink} style={styles.semibold}>
+                      Probar sonido
+                    </AppText>
+                  </>
+                )}
+              </PressableScale>
+            </View>
+
+            <Pressable
+              onPress={confirmDelete}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel="Eliminar destino"
+              style={({ pressed }) => [styles.deletePlain, pressed && { opacity: 0.55 }]}>
+              <Icon name="trash" size={16} color={colors.danger} strokeWidth={2} />
+              <AppText variant="callout" color={colors.danger} style={styles.semibold}>
+                Eliminar destino
+              </AppText>
+            </Pressable>
           </Animated.View>
         </View>
       </Animated.ScrollView>
 
-      <View style={[styles.back, { top: insets.top + space.sm }]}>
-        <IconButton icon="back" variant="blur" accessibilityLabel="Volver" onPress={() => router.back()} />
+      {/* Floating translucent map chrome */}
+      <View style={[styles.topChrome, { top: insets.top + space.sm }]} pointerEvents="box-none">
+        <IconButton
+          icon="back"
+          variant="blur"
+          accessibilityLabel="Volver"
+          onPress={() => router.back()}
+        />
+        <IconButton
+          icon="layers"
+          variant="blur"
+          iconColor={satellite ? colors.accent : undefined}
+          accessibilityLabel={satellite ? 'Mapa estándar' : 'Vista satélite'}
+          onPress={() => setSatellite((s) => !s)}
+        />
       </View>
+    </View>
+  );
+}
+
+function OpenDetailRow({ label, value }: { label: string; value: string }) {
+  const { colors } = useTheme();
+  return (
+    <View style={[styles.detailRow, { borderBottomColor: colors.line }]}>
+      <AppText variant="body" color={colors.inkSoft}>
+        {label}
+      </AppText>
+      <AppText variant="body" tabular color={colors.ink}>
+        {value}
+      </AppText>
     </View>
   );
 }
@@ -241,14 +380,67 @@ const styles = StyleSheet.create({
     marginTop: -radius.xl,
     borderTopLeftRadius: radius.xl,
     borderTopRightRadius: radius.xl,
+    borderTopWidth: hairline,
     borderCurve: 'continuous',
     paddingHorizontal: SCREEN_MARGIN,
     paddingTop: space.xl,
     gap: space.xl,
   },
-  head: { flexDirection: 'row', alignItems: 'center', gap: space.lg, paddingBottom: space.xs },
-  headText: { flex: 1, gap: 2 },
-  note: { paddingHorizontal: space.lg, paddingVertical: space.md + 2 },
-  actions: { gap: space.xl },
-  back: { position: 'absolute', left: space.lg },
+  head: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md + 2,
+  },
+  headText: { flex: 1, gap: 3 },
+  telemetry: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: space.lg,
+    borderTopWidth: hairline,
+    borderBottomWidth: hairline,
+  },
+  stat: { flex: 1, gap: 4 },
+  vSep: { width: hairline, alignSelf: 'stretch', marginHorizontal: space.md },
+  detailsList: { marginTop: -space.sm },
+  detailRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 13,
+    borderBottomWidth: hairline,
+  },
+  noteWrap: {
+    flexDirection: 'row',
+    gap: space.md,
+    paddingVertical: space.xs,
+  },
+  noteAccent: { width: 2.5, borderRadius: 2 },
+  noteBody: { flex: 1, gap: 4 },
+  actions: { gap: space.lg, paddingTop: space.xs },
+  actionRow: { flexDirection: 'row', gap: space.md },
+  actionBtn: {
+    flex: 1,
+    height: 48,
+    borderRadius: radius.md,
+    borderCurve: 'continuous',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: space.sm,
+  },
+  semibold: { fontFamily: fonts.semibold },
+  deletePlain: {
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: space.sm,
+  },
+  topChrome: {
+    position: 'absolute',
+    left: SCREEN_MARGIN,
+    right: SCREEN_MARGIN,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
 });

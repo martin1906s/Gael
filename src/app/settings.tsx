@@ -4,17 +4,25 @@ import { Linking, StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AppText } from '@/components/ui/app-text';
+import { GaelLogo } from '@/components/ui/brand-mark';
 import { Switch } from '@/components/ui/cartoon-switch';
 import { GlassHeader, LargeTitle, SCREEN_MARGIN, useLargeHeader } from '@/components/ui/glass-header';
 import { IconButton } from '@/components/ui/icon-button';
 import { ListRow, ListSection } from '@/components/ui/list';
 import { Segmented } from '@/components/ui/segmented';
 import { Slider } from '@/components/ui/slider';
-import { requestPermissions, useEngineStatus } from '@/engine';
+import { getTone, requestPermissions, useEngineStatus } from '@/engine';
 import { isExpoGo } from '@/lib/env';
-import { useSettings } from '@/store/settings';
-import { useTheme } from '@/theme/use-theme';
+import { useSettings, type ThemeMode } from '@/store/settings';
 import { space } from '@/theme/tokens';
+import { useTheme } from '@/theme/use-theme';
+
+const THEMES: readonly { label: string; value: ThemeMode }[] = [
+  { label: 'Auto', value: 'system' },
+  { label: 'Claro', value: 'light' },
+  { label: 'Oscuro', value: 'dark' },
+];
 
 const RADII = [
   { label: '100 m', value: 100 },
@@ -37,7 +45,7 @@ const PERMISSION_LABEL = {
 } as const;
 
 export default function SettingsScreen() {
-  const { colors } = useTheme();
+  const { colors, dark } = useTheme();
   const insets = useSafeAreaInsets();
   const { scrollY, onScroll, contentTop } = useLargeHeader();
   const s = useSettings();
@@ -64,56 +72,76 @@ export default function SettingsScreen() {
         <LargeTitle scrollY={scrollY} title="Ajustes" />
 
         <View style={styles.content}>
+          <ListSection header="Apariencia">
+            <ListRow icon={dark ? 'moon' : 'sun'} title="Tema">
+              <Segmented
+                options={THEMES}
+                value={s.themeMode ?? 'system'}
+                onChange={(v) => s.set({ themeMode: v })}
+                accessibilityLabel="Tema de la aplicación"
+              />
+            </ListRow>
+          </ListSection>
+
           <ListSection
-            header="Ubicación"
-            footer={permission !== 'granted' ? 'Elige «Siempre» para recibir avisos con la app cerrada.' : undefined}>
+            header="Permisos"
+            footer={
+              permission !== 'granted'
+                ? 'Elige «Siempre» para despertarte aunque la pantalla esté bloqueada.'
+                : undefined
+            }>
             <ListRow
               icon="location"
-              title="Acceso a la ubicación"
+              title="Ubicación"
               value={PERMISSION_LABEL[permission]}
               onPress={fixLocation}
               external
             />
-          </ListSection>
-
-          <ListSection header="Notificaciones">
             <ListRow
-              icon="bell"
-              iconTone="coral"
+              icon="bellIdle"
               title="Notificaciones"
               onPress={() => Linking.openSettings()}
               external
             />
           </ListSection>
 
-          <ListSection header="Sonido y vibración">
-            <ListRow icon="volume" iconTone="grape" title="Volumen" value={`${Math.round(s.volume * 100)} %`}>
-              <Slider value={s.volume} onChange={(v) => s.set({ volume: v })} accessibilityLabel="Volumen de la alarma" />
+          <ListSection header="Sonido y respuesta">
+            <ListRow
+              icon="bell"
+              title="Sonido"
+              value={getTone(s.tone).name}
+              onPress={() => router.push('/sounds')}
+            />
+            <ListRow icon="volume" title="Volumen de alarma" value={`${Math.round(s.volume * 100)} %`}>
+              <Slider
+                value={s.volume}
+                onChange={(v) => s.set({ volume: v })}
+                accessibilityLabel="Volumen de la alarma"
+              />
             </ListRow>
             <ListRow
               icon="vibration"
-              iconTone="bubble"
-              title="Vibración"
+              title="Respuesta háptica"
               trailing={
                 <Switch
                   value={s.hapticsEnabled}
                   onValueChange={(v) => s.set({ hapticsEnabled: v })}
-                  accessibilityLabel="Vibración"
+                  accessibilityLabel="Respuesta háptica"
                 />
               }
             />
           </ListSection>
 
-          <ListSection header="Alarmas">
-            <ListRow icon="radius" iconTone="sky" title="Radio por defecto">
+          <ListSection header="Destinos">
+            <ListRow icon="radius" title="Radio inicial">
               <Segmented
                 options={RADII}
                 value={s.defaultRadius}
                 onChange={(v) => s.set({ defaultRadius: v })}
-                accessibilityLabel="Radio por defecto"
+                accessibilityLabel="Radio inicial"
               />
             </ListRow>
-            <ListRow icon="timer" iconTone="mint" title="Pausa entre avisos">
+            <ListRow icon="timer" title="Pausa entre avisos">
               <Segmented
                 options={COOLDOWNS}
                 value={s.cooldownMinutes}
@@ -123,31 +151,48 @@ export default function SettingsScreen() {
             </ListRow>
             <ListRow
               icon="sun"
-              iconTone="sun"
-              title="Pantalla siempre encendida"
+              title="Mantener pantalla activa"
               trailing={
                 <Switch
                   value={s.keepAwake}
                   onValueChange={(v) => s.set({ keepAwake: v })}
-                  accessibilityLabel="Pantalla siempre encendida"
+                  accessibilityLabel="Mantener pantalla activa"
                 />
               }
             />
-            <ListRow icon="history" iconTone="bubble" title="Historial" onPress={() => router.push('/history')} />
+            <ListRow
+              icon="history"
+              title="Historial de llegadas"
+              onPress={() => router.push('/history')}
+            />
+            <ListRow
+              icon="info"
+              title="Cómo funciona"
+              onPress={() => router.push('/onboarding?replay=1')}
+            />
           </ListSection>
 
-          <ListSection
-            header="Acerca de"
-            footer={isExpoGo ? 'En Expo Go solo avisa con la app abierta.' : undefined}>
-            <ListRow icon="info" iconTone="neutral" title="Versión" value={isExpoGo ? `${version} · Expo Go` : version} />
-          </ListSection>
+          {/* Editorial brand signature footer */}
+          <View style={styles.brandFooter}>
+            <GaelLogo size="sm" markVariant="badge" showSlogan center />
+            <AppText variant="caption" color={colors.inkMuted} center>
+              {isExpoGo ? `Versión ${version} · Expo Go` : `Versión ${version}`}
+            </AppText>
+          </View>
         </View>
       </Animated.ScrollView>
 
       <GlassHeader
         scrollY={scrollY}
         title="Ajustes"
-        left={<IconButton icon="back" accessibilityLabel="Volver" onPress={() => router.back()} />}
+        left={
+          <IconButton
+            icon="back"
+            variant="plain"
+            accessibilityLabel="Volver"
+            onPress={() => router.back()}
+          />
+        }
       />
     </View>
   );
@@ -155,5 +200,11 @@ export default function SettingsScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  content: { paddingHorizontal: SCREEN_MARGIN, gap: space.xxl },
+  content: { paddingHorizontal: SCREEN_MARGIN, gap: space.xl + 4 },
+  brandFooter: {
+    alignItems: 'center',
+    paddingTop: space.md,
+    paddingBottom: space.lg,
+    gap: space.xs,
+  },
 });

@@ -5,6 +5,7 @@
  * by `src/engine/index.ts`, which the root layout imports.
  */
 import * as Location from 'expo-location';
+import { LocationGeofencingEventType } from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { Platform } from 'react-native';
 
@@ -61,7 +62,7 @@ if (backgroundSupported) {
       }
       const id = data?.region?.identifier;
       if (!id) return;
-      const state = data.eventType === Location.LocationGeofencingEventType.Enter ? 'inside' : 'outside';
+      const state = data.eventType === LocationGeofencingEventType.Enter ? 'inside' : 'outside';
       await processRegionEvent(id, state);
     });
   }

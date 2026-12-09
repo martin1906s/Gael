@@ -69,7 +69,11 @@ export function Segmented<T extends string | number>({
       style={[styles.root, { backgroundColor: colors.fill }]}>
       <Animated.View
         pointerEvents="none"
-        style={[styles.thumb, { backgroundColor: dark ? colors.inkMuted : palette.card }, thumb]}
+        style={[
+          styles.thumb,
+          { backgroundColor: dark ? '#2D2E37' : palette.card },
+          thumb,
+        ]}
       />
       {options.map((o) => {
         const selected = o.value === value;

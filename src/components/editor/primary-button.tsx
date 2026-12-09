@@ -3,7 +3,7 @@ import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 
 import { AppText } from '@/components/ui/app-text';
 import { PressableScale } from '@/components/ui/pressable-scale';
-import { radius, space } from '@/theme/tokens';
+import { palette, radius, space } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
 
 export interface PrimaryButtonProps {
@@ -23,7 +23,7 @@ export function PrimaryButton({
   onPress,
   icon,
   color,
-  textColor = '#FFFFFF',
+  textColor = palette.card,
   style,
   accessibilityHint,
 }: PrimaryButtonProps) {
@@ -36,9 +36,9 @@ export function PrimaryButton({
       accessibilityRole="button"
       accessibilityLabel={title}
       accessibilityHint={accessibilityHint}
-      style={[styles.button, { backgroundColor: color ?? colors.accent }, style]}>
+      style={[styles.button, { backgroundColor: color ?? colors.ink }, style]}>
       {icon}
-      <AppText variant="headline" color={textColor}>
+      <AppText variant="headline" color={color ? textColor : colors.paper}>
         {title}
       </AppText>
     </PressableScale>

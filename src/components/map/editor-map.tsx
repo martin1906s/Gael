@@ -1,6 +1,5 @@
 import { useImperativeHandle, useRef, useState, type Ref } from 'react';
-import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import MapView, { Circle, type Details, type MapPressEvent, type Region } from 'react-native-maps';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import {
   ReduceMotion,
   useReducedMotion,
@@ -9,7 +8,12 @@ import {
   withTiming,
 } from 'react-native-reanimated';
 
-import { darkMapStyle, lightMapStyle } from './map-style';
+import {
+  GaelMap,
+  type GaelMapHandle,
+  type MapRegion,
+  type RegionChangeDetails,
+} from './gael-map';
 import { PlacePin } from './place-pin';
 import { haptic } from '@/components/editor/haptics';
 import { deltaForRadius, distanceMeters, type LatLng } from '@/lib/geo';
@@ -28,7 +32,7 @@ export interface EditorMapHandle {
 
 export interface EditorMapProps {
   ref?: Ref<EditorMapHandle>;
-  initialRegion: Region;
+  initialRegion: MapRegion;
   radius: number;
   /** Resolved pin color (e.g. colors.coral). */
   color: string;
@@ -37,6 +41,8 @@ export interface EditorMapProps {
   onCenterSettled: (center: LatLng) => void;
   /** Called when the user starts moving the map by hand. */
   onUserMove?: () => void;
+  /** Hybrid satellite view (Apple Maps / Find My style toggle). */
+  satellite?: boolean;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -55,11 +61,12 @@ export function EditorMap({
   icon,
   onCenterSettled,
   onUserMove,
+  satellite = false,
   style,
 }: EditorMapProps) {
-  const { colors, dark } = useTheme();
+  const { dark } = useTheme();
   const reduced = useReducedMotion();
-  const mapRef = useRef<MapView>(null);
+  const mapRef = useRef<GaelMapHandle>(null);
 
   const [center, setCenter] = useState<LatLng>({
     latitude: initialRegion.latitude,
@@ -128,20 +135,20 @@ export function EditorMap({
     },
   }));
 
-  const handleRegionChangeStart = (_r: Region, details: Details) => {
-    if (details?.isGesture) {
+  const handleRegionChangeStart = (_r: MapRegion, details: RegionChangeDetails) => {
+    if (details.isGesture) {
       onUserMove?.();
       liftPin();
     }
   };
 
-  const handleRegionChange = (r: Region) => {
+  const handleRegionChange = (r: MapRegion) => {
     const next = { latitude: r.latitude, longitude: r.longitude };
     centerRef.current = next;
     setCenter(next);
   };
 
-  const handleRegionChangeComplete = (r: Region) => {
+  const handleRegionChangeComplete = (r: MapRegion) => {
     const next = { latitude: r.latitude, longitude: r.longitude };
     centerRef.current = next;
     setCenter(next);
@@ -152,9 +159,7 @@ export function EditorMap({
     }
   };
 
-  const handlePress = (e: MapPressEvent) => {
-    const coord = e.nativeEvent.coordinate;
-    if (!coord) return;
+  const handlePress = (coord: LatLng) => {
     onUserMove?.();
     liftPin();
     mapRef.current?.animateToRegion(
@@ -170,59 +175,36 @@ export function EditorMap({
 
   return (
     <View style={[styles.root, style]}>
-      <MapView
+      <GaelMap
         ref={mapRef}
-        style={StyleSheet.absoluteFill}
         initialRegion={initialRegion}
         showsUserLocation
-        showsMyLocationButton={false}
-        showsCompass={false}
-        showsPointsOfInterests={false}
-        showsBuildings={false}
-        showsTraffic={false}
-        showsIndoors={false}
-        toolbarEnabled={false}
-        pitchEnabled={false}
-        rotateEnabled={false}
-        loadingEnabled
-        loadingBackgroundColor={colors.paper}
-        loadingIndicatorColor={colors.inkMuted}
-        mapType={Platform.OS === 'ios' ? 'mutedStandard' : 'standard'}
-        userInterfaceStyle={dark ? 'dark' : 'light'}
-        customMapStyle={
-          Platform.OS === 'android' ? (dark ? darkMapStyle : lightMapStyle) : undefined
-        }
-        onPanDrag={() => {
-          onUserMove?.();
-          liftPin();
-        }}
+        satellite={satellite}
+        // The bottom edge sits under the collapsed sheet: keep the credit visible above it.
+        attributionInset={{ bottom: 30 }}
+        circles={[
+          {
+            id: 'editor',
+            center,
+            radius,
+            color,
+            fillOpacity: satellite ? 0.2 : dark ? 0.15 : 0.1,
+            strokeOpacity: satellite ? 0.92 : 0.72,
+            strokeWidth: 1.75,
+            followsCamera: true,
+          },
+        ]}
         onRegionChangeStart={handleRegionChangeStart}
         onRegionChange={handleRegionChange}
         onRegionChangeComplete={handleRegionChangeComplete}
-        onPress={handlePress}>
-        <Circle
-          center={center}
-          radius={radius}
-          fillColor={withAlpha(color, dark ? 0.16 : 0.12)}
-          strokeColor={withAlpha(color, 0.7)}
-          strokeWidth={1.5}
-          zIndex={1}
-        />
-      </MapView>
+        onPress={handlePress}
+      />
 
       <View pointerEvents="none" style={styles.pinLayer}>
         <PlacePin color={color} icon={icon} lift={lift} />
       </View>
     </View>
   );
-}
-
-/** "#RRGGBB" + alpha -> "rgba(...)". */
-function withAlpha(hex: string, alpha: number): string {
-  const h = hex.replace('#', '');
-  if (h.length !== 6) return hex;
-  const n = parseInt(h, 16);
-  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
 }
 
 const styles = StyleSheet.create({

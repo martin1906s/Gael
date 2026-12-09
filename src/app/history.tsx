@@ -1,24 +1,31 @@
 import { router } from 'expo-router';
-import { Alert, Pressable, StyleSheet, View } from 'react-native';
-import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition, useReducedMotion } from 'react-native-reanimated';
+import { Pressable, StyleSheet, View } from 'react-native';
+import Animated, {
+  FadeIn,
+  FadeInDown,
+  FadeOut,
+  LinearTransition,
+  useReducedMotion,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EmptyState } from '@/components/empty-state';
+import { showModal } from '@/components/ui/action-modal';
 import { AppText } from '@/components/ui/app-text';
 import { GlassHeader, LargeTitle, SCREEN_MARGIN, useLargeHeader } from '@/components/ui/glass-header';
 import { Icon } from '@/components/ui/icon';
 import { IconButton } from '@/components/ui/icon-button';
 import { IconTile } from '@/components/ui/icon-tile';
-import { ListSection } from '@/components/ui/list';
 import { dayHeading, formatTime } from '@/lib/time';
 import { useAlarms } from '@/store/alarms';
-import { useTheme } from '@/theme/use-theme';
 import { hairline, space, springs } from '@/theme/tokens';
+import { useTheme } from '@/theme/use-theme';
 import type { HistoryEntry } from '@/types/alarm';
 
-const ROW_PAD = 16;
-const TILE = 36;
-const STAGGER_MS = 40;
+const TILE = 34;
+const GAP = 14;
+const INSET = SCREEN_MARGIN + TILE + GAP;
+const STAGGER_MS = 35;
 const STAGGER_CAP = 6;
 
 export default function HistoryScreen() {
@@ -30,7 +37,6 @@ export default function HistoryScreen() {
   const alarms = useAlarms((s) => s.alarms);
   const clearHistory = useAlarms((s) => s.clearHistory);
 
-  // Group consecutive entries by day ("Hoy", "Ayer", "martes, 8 de diciembre").
   const groups: { label: string; items: HistoryEntry[] }[] = [];
   for (const h of history) {
     const label = dayHeading(h.at);
@@ -40,10 +46,21 @@ export default function HistoryScreen() {
   }
 
   const confirmClear = () =>
-    Alert.alert('¿Borrar historial?', 'Tus alarmas no cambian.', [
-      { text: 'Cancelar', style: 'cancel' },
-      { text: 'Borrar', style: 'destructive', onPress: clearHistory },
-    ]);
+    showModal({
+      icon: 'trash',
+      tone: 'danger',
+      title: '¿Borrar historial?',
+      description: 'Tus destinos guardados no cambian.',
+      actions: [
+        { label: 'Cancelar', variant: 'cancel' },
+        {
+          label: 'Borrar todo',
+          variant: 'destructive',
+          icon: 'trash',
+          onPress: clearHistory,
+        },
+      ],
+    });
 
   return (
     <View style={[styles.root, { backgroundColor: colors.paper }]}>
@@ -55,7 +72,7 @@ export default function HistoryScreen() {
         <LargeTitle scrollY={scrollY} title="Historial" />
 
         {history.length === 0 ? (
-          <EmptyState icon="history" title="Aún no ha sonado ninguna alarma" />
+          <EmptyState icon="history" title="Aún no has llegado a ningún destino" />
         ) : (
           <View style={styles.content}>
             {groups.map((g, gi) => (
@@ -70,23 +87,29 @@ export default function HistoryScreen() {
                         .stiffness(springs.gentle.stiffness)
                         .delay(Math.min(gi, STAGGER_CAP) * STAGGER_MS)
                 }
-                exiting={FadeOut.duration(150)}>
-                <ListSection header={g.label} inset={ROW_PAD + TILE + 14}>
-                  {g.items.map((h, i) => {
-                    const alarm = alarms.find((a) => a.id === h.alarmId);
-                    return (
-                      <Entry
-                        key={h.id}
-                        entry={h}
-                        first={i === 0}
-                        last={i === g.items.length - 1}
-                        onPress={
-                          alarm ? () => router.push({ pathname: '/alarm/[id]', params: { id: alarm.id } }) : undefined
-                        }
-                      />
-                    );
-                  })}
-                </ListSection>
+                exiting={FadeOut.duration(150)}
+                style={styles.group}>
+                <AppText variant="overline" color={colors.inkMuted} style={styles.dayHeader}>
+                  {g.label.toUpperCase()}
+                </AppText>
+                <View style={[styles.hairline, { backgroundColor: colors.line }]} />
+                {g.items.map((h, i) => {
+                  const alarm = alarms.find((a) => a.id === h.alarmId);
+                  return (
+                    <Entry
+                      key={h.id}
+                      entry={h}
+                      first={i === 0}
+                      last={i === g.items.length - 1}
+                      onPress={
+                        alarm
+                          ? () => router.push({ pathname: '/alarm/[id]', params: { id: alarm.id } })
+                          : undefined
+                      }
+                    />
+                  );
+                })}
+                <View style={[styles.hairline, { backgroundColor: colors.line }]} />
               </Animated.View>
             ))}
           </View>
@@ -96,11 +119,19 @@ export default function HistoryScreen() {
       <GlassHeader
         scrollY={scrollY}
         title="Historial"
-        left={<IconButton icon="back" accessibilityLabel="Volver" onPress={() => router.back()} />}
+        left={
+          <IconButton
+            icon="back"
+            variant="plain"
+            accessibilityLabel="Volver"
+            onPress={() => router.back()}
+          />
+        }
         right={
           history.length > 0 ? (
             <IconButton
               icon="trash"
+              variant="plain"
               accessibilityLabel="Borrar historial"
               iconColor={colors.danger}
               onPress={confirmClear}
@@ -112,7 +143,7 @@ export default function HistoryScreen() {
   );
 }
 
-/** Timeline row: icon tile on a hairline rail, alarm name, time. */
+/** Open timeline row: icon badge on a hairline vertical thread, place name, tabular timestamp. */
 function Entry({
   entry,
   first,
@@ -132,43 +163,53 @@ function Entry({
   const time = formatTime(entry.at);
 
   return (
-    <Pressable
-      disabled={!onPress}
-      onPress={onPress}
-      accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityLabel={`${entry.alarmName}, sonó a las ${time}`}
-      style={({ pressed }) => [
-        styles.row,
-        pressed && { backgroundColor: dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)' },
-      ]}>
-      <View style={styles.rail} pointerEvents="none">
-        {!first ? <View style={[styles.railTop, { backgroundColor: colors.line }]} /> : null}
-        {!last ? <View style={[styles.railBottom, { backgroundColor: colors.line }]} /> : null}
-        <IconTile icon={entry.icon} color={tint} background={soft} size={TILE} iconSize={18} />
-      </View>
-      <AppText variant="body" numberOfLines={1} style={styles.name}>
-        {entry.alarmName}
-      </AppText>
-      <AppText variant="callout" tabular color={colors.inkMuted}>
-        {time}
-      </AppText>
-      {onPress ? <Icon name="forward" size={18} color={colors.inkMuted} strokeWidth={2.2} /> : null}
-    </Pressable>
+    <View>
+      <Pressable
+        disabled={!onPress}
+        onPress={onPress}
+        accessibilityRole={onPress ? 'button' : undefined}
+        accessibilityLabel={`${entry.alarmName}, sonó a las ${time}`}
+        style={({ pressed }) => [
+          styles.row,
+          pressed && {
+            backgroundColor: dark ? 'rgba(255,255,255,0.05)' : 'rgba(9,9,13,0.035)',
+          },
+        ]}>
+        <View style={styles.rail} pointerEvents="none">
+          {!first ? <View style={[styles.railTop, { backgroundColor: colors.line }]} /> : null}
+          {!last ? <View style={[styles.railBottom, { backgroundColor: colors.line }]} /> : null}
+          <IconTile icon={entry.icon} color={tint} background={soft} size={TILE} iconSize={16} />
+        </View>
+        <AppText variant="body" numberOfLines={1} style={styles.name}>
+          {entry.alarmName}
+        </AppText>
+        <AppText variant="callout" tabular color={colors.inkMuted}>
+          {time}
+        </AppText>
+        {onPress ? <Icon name="forward" size={17} color={colors.inkMuted} strokeWidth={2} /> : null}
+      </Pressable>
+      {!last ? (
+        <View style={[styles.hairline, { marginLeft: INSET, backgroundColor: colors.line }]} />
+      ) : null}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  content: { paddingHorizontal: SCREEN_MARGIN, gap: space.xxl },
+  content: { gap: space.xl + 4 },
+  group: {},
+  dayHeader: { paddingHorizontal: SCREEN_MARGIN, paddingBottom: space.sm },
+  hairline: { height: hairline },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
-    paddingHorizontal: ROW_PAD,
-    minHeight: 60,
+    gap: GAP,
+    paddingHorizontal: SCREEN_MARGIN,
+    minHeight: 56,
   },
   rail: { width: TILE, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' },
-  railTop: { position: 'absolute', top: 0, height: '50%', width: hairline * 3 },
-  railBottom: { position: 'absolute', bottom: 0, height: '50%', width: hairline * 3 },
+  railTop: { position: 'absolute', top: 0, height: '50%', width: hairline * 2 },
+  railBottom: { position: 'absolute', bottom: 0, height: '50%', width: hairline * 2 },
   name: { flex: 1 },
 });

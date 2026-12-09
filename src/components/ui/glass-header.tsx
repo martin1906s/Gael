@@ -12,6 +12,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from './app-text';
+import { GaelMark } from './brand-mark';
 import { useTheme } from '@/theme/use-theme';
 import { hairline, space } from '@/theme/tokens';
 
@@ -36,6 +37,8 @@ export function useLargeHeader() {
 export interface GlassHeaderProps {
   scrollY: SharedValue<number>;
   title: string;
+  /** Render the miniature Gael isotipo next to the collapsed inline title. */
+  showBrandMark?: boolean;
   left?: ReactNode;
   right?: ReactNode;
 }
@@ -45,7 +48,7 @@ export interface GlassHeaderProps {
  * material and hairline separator crossfade in (static BlurView, never an
  * animated intensity) and the inline title rises into place.
  */
-export function GlassHeader({ scrollY, title, left, right }: GlassHeaderProps) {
+export function GlassHeader({ scrollY, title, showBrandMark, left, right }: GlassHeaderProps) {
   const insets = useSafeAreaInsets();
   const { colors, dark } = useTheme();
 
@@ -76,6 +79,7 @@ export function GlassHeader({ scrollY, title, left, right }: GlassHeaderProps) {
       <View pointerEvents="box-none" style={styles.row}>
         <View style={styles.side}>{left}</View>
         <Animated.View pointerEvents="none" style={[styles.center, inlineTitle]}>
+          {showBrandMark ? <GaelMark size={17} variant="glyph" /> : null}
           <AppText variant="headline" numberOfLines={1}>
             {title}
           </AppText>
@@ -136,6 +140,14 @@ const styles = StyleSheet.create({
   },
   side: { minWidth: 44, flexDirection: 'row', alignItems: 'center', gap: space.md, zIndex: 1 },
   sideRight: { justifyContent: 'flex-end' },
-  center: { position: 'absolute', left: 100, right: 100, alignItems: 'center' },
+  center: {
+    position: 'absolute',
+    left: 100,
+    right: 100,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
   large: { paddingHorizontal: SCREEN_MARGIN, paddingTop: space.xs, paddingBottom: space.xl, gap: 2 },
 });

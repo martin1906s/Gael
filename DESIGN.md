@@ -1,39 +1,37 @@
-# Avísame — Global design rule
+# Gael — Global design rule
 
-One rule for every screen, component and asset: **Apple first-party quality, calm and precise.**
-If a decision is not covered here, copy what iOS (Maps, Find My, Clock, Settings, Weather) does.
+**Slogan:** *Tu destino te despierta.*
+
+One rule for every screen, component and asset: **Apple first-party quality, silent precision.**
+If a decision is not covered here, copy what iOS (Find My, Maps, Clock, Weather, Settings) does.
 
 ## Never
-- Emojis anywhere (UI, notifications, data). Use `<Icon />` (Lucide).
+- Emojis anywhere (UI, notifications, data). Use `<Icon />` (Lucide) or `<GaelMark />`.
 - Thick outlines, offset "sticker" shadows, cartoon shapes, playful bounce.
 - Hardcoded colors, font names, sizes or radii: always tokens from `src/theme/tokens.ts`.
-- More than one primary (filled accent) button per screen.
-- Decoration without purpose, gradients on everything, more than 2 colors on a card.
+- Wrapping everything in boxed cards ("carditis"). Let content breathe on the open canvas with hairline dividers.
+- Rainbow icon tiles in Settings or secondary lists. Keep UI chrome monochrome; reserve color for active state and map pins.
+- More than one primary (filled) button per screen.
 
 ## Always
 - **Tokens:** colors from `useTheme().colors`, text through `<AppText variant>`, spacing from `space`, radii from `radius`, shadows from `elevation(1|2|3)`, motion from `springs` / `durations`.
-- **Layout:** screen margins 20, gap between sections 32, inside cards 16. Inset grouped lists like iOS Settings.
-- **Typography (Inter):** one `largeTitle` per screen, `headline` for card titles, `body`/`callout` for text, `caption` in `inkSoft`/`inkMuted` for metadata. Live numbers with `tabular`.
-- **Color:** neutral surfaces (`paper`, `card`). `accent` only for primary actions and the active state. Alarm color only on its icon tile, pin and radius.
-- **Icons:** Lucide, 20–22 px, `strokeWidth` 2, inside rounded-square tiles 32–44 px with soft background (`<color>Soft`) when they represent a place or setting.
-- **Surfaces:** cards radius 20, buttons 14, sheets 28. In light mode no borders (soft shadow); in dark mode a `hairline` border. Blur (`expo-blur`) only over the map or scrolling content.
-- **Components:** reuse those in `src/components/ui/` (Button, switch, segmented, slider, card, list rows, icon-button) before creating new ones.
+- **Open Architecture:** screen margins 20, hairline separators (`hairline`) aligned with text columns, full-bleed maps without card frames. Use elevated surfaces only for floating controls and bottom sheets.
+- **Typography (Inter):** optical hierarchy through weight, size and negative display tracking. Live numbers with `tabular`.
+- **Color:** monochrome surfaces (`paper`, `card`, `ink`). `accent` (deep sapphire) only for primary actions and active switches. Mineral pin tones (`sky`, `bubble`, `mint`, `grape`, `sun`, `coral`) only on the alarm's badge, pin and geofence radius.
+- **Icons:** Lucide, 18–22 px, `strokeWidth` 1.85–2. Monochrome in settings/metadata; soft mineral badge on places.
 - **Motion:** Reanimated on the UI thread, critically damped springs, press scale 0.97 with haptic, staggered entrances ≤ 40 ms apart, respect `useReducedMotion()`.
-- **Images:** generated with `scripts/gen-art.mjs` (SVG → PNG with sharp): soft gradients, a single light direction, muted palette + accent. No clip-art.
-- **Text:** Spanish, short, sentence case, no exclamation marks except for the alarm itself.
-- **Dark mode** and accessibility (`accessibilityLabel`, minimum touch target 44 px) on every new component.
+- **Images:** generated with `scripts/gen-art.mjs` (SVG → PNG with sharp): obsidian/sapphire studio lighting, restrained palette, geometric precision.
+- **Text:** Spanish, short, sentence case, no exclamation marks.
+- **Dark mode** and accessibility (`accessibilityLabel`, minimum touch target 44 px) on every component.
 
 ## Content budget (show only what the user needs)
-Every text, card, label or number has to pass this test: **"Will the user make a decision or act differently because they see this?"** If not, it goes away.
+Every text, label or number must pass this test: **"Will the user make a decision or act differently because they see this?"** If not, remove it.
 
-- **Per screen:** one main purpose. Home = my alarms and whether they're on. Editor = where and how big. Alarm = turn it off.
-- **Remove:** explanations of how the app works, technical states (accuracy, monitoring mode, "foreground/background"), internal statistics, "creada el…", obvious subtitles, placeholder text that repeats the label, generic welcome messages.
-- **Show only when it applies (contextual):** permission warnings only if a permission is missing; the Expo Go notice only once, in Settings; distance only if it's useful (near or within range); "last time" only in the detail view.
-- **Cards:** at most 1 status card on Home, and only if there's something to fix (e.g. no permission). If everything is fine, no card: the list speaks for itself.
-- **Per row:** title + 1 line of secondary information at most. Secondary data goes to the detail view.
-- **Copy:** at most 1 sentence per explanation, ≤ 60 characters. Buttons with a verb (“Crear alarma”, “Detener”). No "¡Genial!", no emojis, no filler.
-- **Empty states:** illustration + 1 title + 1 button. Nothing else.
-- **Progressive disclosure:** advanced options (speak aloud, only once, note) collapsed under "Más opciones".
+- **Per screen:** one main purpose. Home = my places on the map and whether they're armed. Editor = where and how big. Alarm = turn it off.
+- **Show only when contextual:** permission banners only when permission is missing; distance only when near or inside; "last time" only in detail.
+- **Per row:** title + 1 line of secondary information at most.
+- **Empty states:** illustration/mark + 1 title + 1 subtitle/slogan + 1 button.
+- **Progressive disclosure:** advanced options collapsed under "Más opciones".
 
 ## Before declaring something done
-`npx tsc --noEmit` and `npx expo lint` with no errors, and a visual review: is there anything that would look out of place in an Apple app? Remove it.
+`npx tsc --noEmit` and `npx expo lint` with no errors, and a visual review: is there anything that would look out of place in an Apple first-party app? Remove it.

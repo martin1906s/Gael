@@ -18,6 +18,7 @@ import type { GeoAlarm, HistoryEntry } from '@/types/alarm';
 
 import { REGION_STATES_KEY, SETTINGS_STORAGE_KEY, SNOOZES_KEY } from './constants';
 import type { RegionStates, Snoozes } from './evaluate';
+import { DEFAULT_TONE, isToneId, type ToneId } from './tones';
 
 /** zustand `persist` envelope. */
 interface Persisted<T> {
@@ -31,11 +32,17 @@ interface PersistedAlarms {
 
 export interface EngineSettings {
   volume: number;
+  tone: ToneId;
   cooldownMinutes: number;
   hapticsEnabled: boolean;
 }
 
-const DEFAULT_SETTINGS: EngineSettings = { volume: 1, cooldownMinutes: 10, hapticsEnabled: true };
+const DEFAULT_SETTINGS: EngineSettings = {
+  volume: 1,
+  tone: DEFAULT_TONE,
+  cooldownMinutes: 10,
+  hapticsEnabled: true,
+};
 
 async function readJSON<T>(key: string): Promise<T | null> {
   try {
@@ -58,10 +65,16 @@ export async function loadAlarms(): Promise<GeoAlarm[]> {
 export async function loadSettings(): Promise<EngineSettings> {
   if (useSettings.persist.hasHydrated()) {
     const s = useSettings.getState();
-    return { volume: s.volume, cooldownMinutes: s.cooldownMinutes, hapticsEnabled: s.hapticsEnabled };
+    return {
+      volume: s.volume,
+      tone: isToneId(s.tone) ? s.tone : DEFAULT_TONE,
+      cooldownMinutes: s.cooldownMinutes,
+      hapticsEnabled: s.hapticsEnabled,
+    };
   }
   const data = await readJSON<Persisted<Partial<EngineSettings>>>(SETTINGS_STORAGE_KEY);
-  return { ...DEFAULT_SETTINGS, ...(data?.state ?? {}) };
+  const merged = { ...DEFAULT_SETTINGS, ...(data?.state ?? {}) };
+  return { ...merged, tone: isToneId(merged.tone) ? merged.tone : DEFAULT_TONE };
 }
 
 /**

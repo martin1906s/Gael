@@ -14,7 +14,8 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { haptic } from './haptics';
 import { AppText } from '@/components/ui/app-text';
 import { formatDistance } from '@/lib/geo';
-import { fonts, hairline, radius as radii, space } from '@/theme/tokens';
+import { withAlpha } from '@/components/ringing/color';
+import { fonts, hairline, palette, radius as radii, space } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
 
 export const RADIUS_MIN = 50;
@@ -90,7 +91,9 @@ export function RadiusSlider({
 }: RadiusSliderProps) {
   const { colors, dark } = useTheme();
   const fill = color ?? colors.accent;
-  const trackBg = dark ? 'rgba(120,120,128,0.36)' : 'rgba(120,120,128,0.2)';
+  const trackBg = withAlpha(colors.inkMuted, dark ? 0.4 : 0.24);
+  const tickOn = withAlpha(palette.card, 0.75);
+  const tickOff = withAlpha(colors.inkMuted, 0.5);
 
   const width = useSharedValue(0);
   const pos = useSharedValue(toT(value));
@@ -236,7 +239,7 @@ export function RadiusSlider({
             <Animated.View style={[styles.fill, { backgroundColor: fill }, fillStyle]} />
           </View>
           {TICK_T.map((t, i) => (
-            <TickDot key={TICKS[i]} t={t} range={range} pos={pos} />
+            <TickDot key={TICKS[i]} t={t} range={range} pos={pos} on={tickOn} off={tickOff} />
           ))}
           <Animated.View style={[styles.thumb, thumbStyle]} />
         </View>
@@ -268,14 +271,18 @@ function TickDot({
   t,
   range,
   pos,
+  on,
+  off,
 }: {
   t: number;
   range: { get: () => number };
   pos: { get: () => number };
+  on: string;
+  off: string;
 }) {
   const style = useAnimatedStyle(() => ({
     // Ticks under the filled part turn white; the rest stay muted.
-    backgroundColor: pos.get() >= t ? 'rgba(255,255,255,0.75)' : 'rgba(120,120,128,0.45)',
+    backgroundColor: pos.get() >= t ? on : off,
     transform: [{ translateX: t * range.get() + HALF - TICK / 2 }],
   }));
   return <Animated.View pointerEvents="none" style={[styles.tick, style]} />;
@@ -357,12 +364,12 @@ const styles = StyleSheet.create({
     width: THUMB,
     height: THUMB,
     borderRadius: THUMB / 2,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: palette.card,
     borderWidth: hairline,
-    borderColor: 'rgba(0,0,0,0.04)',
+    borderColor: withAlpha(palette.ink, 0.04),
     ...Platform.select({
       ios: {
-        shadowColor: '#000000',
+        shadowColor: palette.ink,
         shadowOffset: { width: 0, height: 3 },
         shadowOpacity: 0.16,
         shadowRadius: 6,

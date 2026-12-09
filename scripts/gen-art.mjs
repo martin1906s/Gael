@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * Avísame — brand artwork generator ("calm precision").
+ * Gael — brand artwork generator ("silent precision").
  *
- * Hand-authored SVG (gradients, blurred soft shadows, layered depth, glass
- * highlights) rasterized to PNG with sharp. No text, no outlines, no emoji.
+ * Hand-authored SVG (obsidian-titanium surfaces, sapphire optical glow,
+ * soft studio shadows) rasterized to PNG with sharp. No text, no outlines, no emoji.
  *
  *   node scripts/gen-art.mjs                # everything
  *   node scripts/gen-art.mjs icon empty     # only targets whose name contains a filter
@@ -35,62 +35,62 @@ const filters = args.filter((a) => !a.startsWith('--'));
 
 const THEMES = {
   light: {
-    accent: '#2F6BFF',
-    accentHi: '#6A97FF',
-    accentLo: '#1A48D6',
-    accentDeep: '#163CB0',
-    ground: '#E7EBF1',
-    groundEdge: '#DCE1E9',
-    slabLeft: '#D3D9E3',
-    slabRight: '#C2CAD7',
+    accent: '#1E4FD8',
+    accentHi: '#4E80FF',
+    accentLo: '#1538A3',
+    accentDeep: '#0E2673',
+    ground: '#EEEEF2',
+    groundEdge: '#E3E4EA',
+    slabLeft: '#D6D8E0',
+    slabRight: '#C6C9D4',
     road: '#FFFFFF',
-    roadMinor: '#F4F6F9',
-    blockTop: '#FAFBFD',
-    blockLeft: '#E3E7EE',
-    blockRight: '#D2D8E2',
-    park: '#CFE7DA',
-    parkDeep: '#BCDCCB',
-    water: '#CFE0FB',
-    waterDeep: '#BBD1F7',
-    shadow: '#0B1A3A',
-    shadowOpacity: 0.16,
-    phone: ['#34363D', '#121317'],
-    phoneRim: '#4A4D55',
+    roadMinor: '#F7F7FA',
+    blockTop: '#FCFCFE',
+    blockLeft: '#E6E7ED',
+    blockRight: '#D6D8E1',
+    park: '#DCE8E0',
+    parkDeep: '#CBE0D3',
+    water: '#D3DFEE',
+    waterDeep: '#C2D2E6',
+    shadow: '#090F24',
+    shadowOpacity: 0.14,
+    phone: ['#2A2C33', '#0D0E12'],
+    phoneRim: '#464952',
     card: '#FFFFFF',
-    cardOpacity: 0.94,
-    textStrong: '#1C1D24',
-    textSoft: '#B9BEC9',
-    wallpaper: ['#B8CCFF', '#DCE6FF', '#F3F6FF'],
-    ring: 0.16,
+    cardOpacity: 0.95,
+    textStrong: '#09090D',
+    textSoft: '#C2C4CE',
+    wallpaper: ['#C5D3F5', '#E2E9FA', '#F7F9FE'],
+    ring: 0.14,
   },
   dark: {
-    accent: '#4C82FF',
-    accentHi: '#7AA4FF',
-    accentLo: '#2A5CE8',
-    accentDeep: '#1A3C9E',
-    ground: '#22242B',
-    groundEdge: '#2B2E36',
-    slabLeft: '#191A1F',
-    slabRight: '#121317',
-    road: '#353843',
-    roadMinor: '#2C2F38',
-    blockTop: '#30333C',
-    blockLeft: '#262830',
-    blockRight: '#1D1F25',
-    park: '#1D3A2F',
-    parkDeep: '#183126',
-    water: '#1A2C52',
-    waterDeep: '#152446',
+    accent: '#4E80FF',
+    accentHi: '#7DA2FF',
+    accentLo: '#2252D1',
+    accentDeep: '#15348F',
+    ground: '#16171C',
+    groundEdge: '#1E2027',
+    slabLeft: '#111216',
+    slabRight: '#0B0C0F',
+    road: '#262830',
+    roadMinor: '#1E2027',
+    blockTop: '#22242C',
+    blockLeft: '#191B21',
+    blockRight: '#131419',
+    park: '#15261F',
+    parkDeep: '#111F19',
+    water: '#121E36',
+    waterDeep: '#0E182C',
     shadow: '#000000',
-    shadowOpacity: 0.55,
-    phone: ['#3C3F47', '#1A1B20'],
-    phoneRim: '#5A5E68',
-    card: '#2A2C33',
+    shadowOpacity: 0.58,
+    phone: ['#343740', '#121318'],
+    phoneRim: '#525660',
+    card: '#1C1E24',
     cardOpacity: 0.96,
-    textStrong: '#E9EAEE',
-    textSoft: '#5A5E69',
-    wallpaper: ['#1D3E9A', '#16295E', '#0E1630'],
-    ring: 0.22,
+    textStrong: '#F5F5F7',
+    textSoft: '#4E515C',
+    wallpaper: ['#162D70', '#0F1C45', '#080D1F'],
+    ring: 0.2,
   },
 };
 
@@ -174,98 +174,168 @@ function glossyPin(id, t, cx, cy, R, tipY, { core = 0.38, glint = true, sheen = 
 }
 
 /* ------------------------------------------------------------------ */
-/* App icon                                                            */
+/* App icon — Gael Isotipo ("El Compás de Horizonte")                  */
 /* ------------------------------------------------------------------ */
 
-/** The mark (rings + white pin), drawn for a 1024 canvas; `scale` shrinks it around the center. */
-function iconMark({ scale = 1, cx = 512, cy = 480, shadowOpacity = 0.32 } = {}) {
+function eclipseRingPath(cx, cy, s) {
+  const r1 = 360 * s;
+  const r2 = 297 * s;
+  const c2x = cx + 35 * s;
+  const c2y = cy - 35 * s;
+  return (
+    `M${f(cx)},${f(cy - r1)} A${f(r1)},${f(r1)} 0 1 0 ${f(cx)},${f(cy + r1)} A${f(r1)},${f(r1)} 0 1 0 ${f(cx)},${f(cy - r1)} Z ` +
+    `M${f(c2x)},${f(c2y - r2)} A${f(r2)},${f(r2)} 0 1 1 ${f(c2x)},${f(c2y + r2)} A${f(r2)},${f(r2)} 0 1 1 ${f(c2x)},${f(c2y - r2)} Z`
+  );
+}
+
+const DART = {
+  tip: [202, -202],
+  wingL: [-200, -45],
+  notch: [-44, 44],
+  wingR: [45, 200],
+};
+const dp = (cx, cy, s, [x, y]) => `${f(cx + x * s)},${f(cy + y * s)}`;
+
+/** Full dart silhouette (both facets) as one path — no seam between facets. */
+function dartPath(cx, cy, s) {
+  return `M${dp(cx, cy, s, DART.tip)} L${dp(cx, cy, s, DART.wingL)} L${dp(cx, cy, s, DART.notch)} L${dp(cx, cy, s, DART.wingR)} Z`;
+}
+
+function dartLeftPath(cx, cy, s) {
+  return `M${dp(cx, cy, s, DART.tip)} L${dp(cx, cy, s, DART.wingL)} L${dp(cx, cy, s, DART.notch)} Z`;
+}
+
+function dartRightPath(cx, cy, s) {
+  return `M${dp(cx, cy, s, DART.tip)} L${dp(cx, cy, s, DART.notch)} L${dp(cx, cy, s, DART.wingR)} Z`;
+}
+
+/**
+ * The Gael Horizon-Compass mark drawn for a 1024 canvas.
+ *
+ * The dart is painted as one silhouette (light facet) with the sapphire facet
+ * laid over it, so the shared ridge never anti-aliases against the background
+ * (no hairline seam). `ox/oy` nudge the whole mark for optical centering: the
+ * eclipse ring is heaviest at south-west, so the geometric center reads low-left.
+ */
+function iconMark({ scale = 1, cx = 512, cy = 512, shadowOpacity = 0.48, optical = true, depth = true } = {}) {
   const s = scale;
-  const pcx = cx;
-  const R = 150 * s;
-  const headY = cy - 70 * s;
-  const tipY = cy + 230 * s;
-  const groundY = tipY;
+  if (optical) {
+    cx += 7 * s;
+    cy -= 9 * s;
+  }
+  const hole = { x: cx + 35 * s, y: cy - 35 * s, r: 297 * s };
   const defs =
-    lin('pinW', [
+    lin('eRing', [
       [0, '#FFFFFF'],
-      [0.65, '#F7F9FF'],
-      [1, '#DCE6FF'],
-    ], 0.2, 0, 0.8, 1) +
-    rad('dot', [
-      [0, '#4F86FF'],
-      [0.7, '#2F6BFF'],
-      [1, '#1F50DB'],
-    ], 0.38, 0.32, 0.75) +
-    rad('ringFill', [
-      [0, '#FFFFFF', 0.22],
-      [0.6, '#FFFFFF', 0.08],
-      [1, '#FFFFFF', 0],
+      [0.5, '#EEF3FF'],
+      [1, '#7EA6FF'],
+    ], 0.12, 0.88, 0.88, 0.12) +
+    // soft cool falloff on the ring's lower-right flank (light comes from top-left)
+    lin('eRingShade', [
+      [0, '#FFFFFF', 0],
+      [0.62, '#FFFFFF', 0],
+      [1, '#2D5BD6', 0.22],
+    ], 0.2, 0.15, 0.85, 0.95) +
+    lin('dLeft', [
+      [0, '#FFFFFF'],
+      [1, '#E4EBFF'],
+    ], 0, 0, 1, 1) +
+    lin('dRight', [
+      [0, '#8FB3FF'],
+      [0.42, '#4A7DFF'],
+      [1, '#1D4BD0'],
+    ], 0.15, 0.15, 0.9, 0.9) +
+    rad('coreGlow', [
+      [0, '#4E80FF', 0.42],
+      [0.5, '#1E4FD8', 0.15],
+      [1, '#1E4FD8', 0],
     ]) +
-    blur('pinShadow', 26 * s) +
-    blur('groundShadow', 14 * s) +
-    blur('dotInner', 6 * s);
+    `<clipPath id="holeClip"><circle cx="${f(hole.x)}" cy="${f(hole.y)}" r="${f(hole.r)}"/></clipPath>` +
+    `<clipPath id="ringClip"><path d="${eclipseRingPath(cx, cy, s)}" clip-rule="evenodd"/></clipPath>` +
+    blur('markShadow', 22 * s) +
+    blur('dartShadow', 16 * s) +
+    blur('innerGlow', 16 * s);
+
+  const ring = eclipseRingPath(cx, cy, s);
+  const ringSh = eclipseRingPath(cx + 6 * s, cy + 20 * s, s);
+  const dart = dartPath(cx, cy, s);
+  const dR = dartRightPath(cx, cy, s);
+  const dartSh = dartPath(cx + 8 * s, cy + 24 * s, s);
 
   const rings = [
-    { rx: 330, ry: 112, o: 0.16, w: 7 },
-    { rx: 238, ry: 80, o: 0.28, w: 8 },
-    { rx: 148, ry: 50, o: 0.45, w: 9 },
+    { r: 214, o: 0.2, w: 6 },
+    { r: 142, o: 0.12, w: 4 },
   ]
     .map(
       (r) =>
-        `<ellipse cx="${pcx}" cy="${f(groundY)}" rx="${f(r.rx * s)}" ry="${f(r.ry * s)}" fill="none" stroke="#FFFFFF" stroke-opacity="${r.o}" stroke-width="${f(r.w * s)}"/>`,
+        `<circle cx="${f(cx + 18 * s)}" cy="${f(cy - 18 * s)}" r="${f(r * s)}" fill="none" stroke="#85ABFF" stroke-opacity="${r.o}" stroke-width="${f(r.w * s)}"/>`,
     )
     .join('');
 
   const body =
-    `<ellipse cx="${pcx}" cy="${f(groundY)}" rx="${f(300 * s)}" ry="${f(100 * s)}" fill="url(#ringFill)"/>` +
+    `<circle cx="${f(cx + 24 * s)}" cy="${f(cy - 24 * s)}" r="${f(260 * s)}" fill="url(#coreGlow)"/>` +
     rings +
-    // contact shadow
-    `<ellipse cx="${f(pcx + 6 * s)}" cy="${f(groundY + 4 * s)}" rx="${f(54 * s)}" ry="${f(16 * s)}" fill="#071A55" opacity="0.45" filter="url(#groundShadow)"/>` +
-    // pin drop shadow
-    `<path d="${pinPath(pcx + 14 * s, headY + 30 * s, R, tipY + 10 * s)}" fill="#06185A" opacity="${shadowOpacity}" filter="url(#pinShadow)"/>` +
-    `<path d="${pinPath(pcx, headY, R, tipY)}" fill="url(#pinW)"/>` +
-    // inner dot with soft inner shading
-    `<circle cx="${pcx}" cy="${f(headY)}" r="${f(R * 0.42)}" fill="url(#dot)"/>` +
-    `<circle cx="${f(pcx + 3 * s)}" cy="${f(headY + 6 * s)}" r="${f(R * 0.42)}" fill="none" stroke="#0A2C8F" stroke-opacity="0.18" stroke-width="${f(6 * s)}" filter="url(#dotInner)"/>`;
+    // inner glow: light bleeding off the ring's inner edge into the cavity
+    (depth
+      ? `<g clip-path="url(#holeClip)"><circle cx="${f(hole.x)}" cy="${f(hole.y)}" r="${f(hole.r)}" fill="none" stroke="#7FA6FF" stroke-opacity="0.26" stroke-width="${f(30 * s)}" filter="url(#innerGlow)"/></g>`
+      : '') +
+    `<path d="${ringSh}" fill="#020510" fill-rule="evenodd" opacity="${shadowOpacity}" filter="url(#markShadow)"/>` +
+    `<path d="${ring}" fill="url(#eRing)" fill-rule="evenodd"/>` +
+    (depth
+      ? `<g clip-path="url(#ringClip)">` +
+        `<rect x="${f(cx - 380 * s)}" y="${f(cy - 380 * s)}" width="${f(760 * s)}" height="${f(760 * s)}" fill="url(#eRingShade)"/>` +
+        `</g>`
+      : '') +
+    // soft cast shadow of the dart onto the cavity floor
+    `<path d="${dartSh}" fill="#01030B" opacity="${f(shadowOpacity * 1.1)}" filter="url(#dartShadow)"/>` +
+    `<path d="${dart}" fill="url(#dLeft)"/>` +
+    `<path d="${dR}" fill="url(#dRight)"/>`;
+
   return { defs, body };
 }
 
 function iconBackground(size = 1024) {
   const defs =
     lin('bg', [
-      [0, '#5B8FFF'],
-      [0.45, '#2F6BFF'],
-      [1, '#1438B8'],
+      [0, '#16213B'],
+      [0.52, '#0A0F1D'],
+      [1, '#04060C'],
     ], 0.15, 0, 0.85, 1) +
     rad('bgGlow', [
-      [0, '#9DBDFF', 0.55],
-      [1, '#9DBDFF', 0],
-    ], 0.3, 0.12, 0.75) +
+      [0, '#3668F5', 0.46],
+      [0.55, '#1E4FD8', 0.12],
+      [1, '#1E4FD8', 0],
+    ], 0.76, 0.22, 0.76) +
+    rad('bgRim', [
+      [0, '#6A97FF', 0.22],
+      [1, '#6A97FF', 0],
+    ], 0.18, 0.14, 0.55) +
     rad('bgVignette', [
-      [0.6, '#0A1F73', 0],
-      [1, '#0A1F73', 0.35],
-    ], 0.5, 0.45, 0.75) +
+      [0.6, '#020308', 0],
+      [1, '#020308', 0.5],
+    ], 0.5, 0.5, 0.76) +
     lin('glass', [
-      [0, '#FFFFFF', 0.2],
+      [0, '#FFFFFF', 0.09],
       [1, '#FFFFFF', 0],
     ]);
   const body =
     `<rect width="${size}" height="${size}" fill="url(#bg)"/>` +
     `<rect width="${size}" height="${size}" fill="url(#bgGlow)"/>` +
+    `<rect width="${size}" height="${size}" fill="url(#bgRim)"/>` +
     `<rect width="${size}" height="${size}" fill="url(#bgVignette)"/>`;
-  const glass = `<rect width="${size}" height="${size * 0.5}" fill="url(#glass)"/>`;
+  const glass = `<rect width="${size}" height="${size * 0.46}" fill="url(#glass)"/>`;
   return { defs, body, glass };
 }
 
 function appIcon() {
   const bg = iconBackground();
-  const mark = iconMark();
+  const mark = iconMark({ scale: 0.95 });
   return svgDoc(1024, 1024, bg.body + mark.body + bg.glass, bg.defs + mark.defs);
 }
 
 function androidForeground() {
-  // Safe zone = central 66% (≈676px). The mark spans ≈ 660 * 0.78 wide.
-  const mark = iconMark({ scale: 0.8, cy: 486 });
+  // Safe zone = central 66% (≈676px). Scale 0.68 leaves launcher-mask breathing room.
+  const mark = iconMark({ scale: 0.68, cy: 512 });
   return svgDoc(1024, 1024, mark.body, mark.defs);
 }
 
@@ -275,31 +345,60 @@ function androidBackground() {
 }
 
 function androidMonochrome() {
-  const s = 0.8;
+  const s = 0.68;
   const cx = 512;
-  const cy = 486;
-  const R = 150 * s;
-  const headY = cy - 70 * s;
-  const tipY = cy + 230 * s;
+  const cy = 512;
+  const ox = cx + 7 * s;
+  const oy = cy - 9 * s;
   const body =
-    `<path fill-rule="evenodd" fill="#FFFFFF" d="${pinPath(cx, headY, R, tipY)} ` +
-    `M${cx + R * 0.42},${f(headY)} A${f(R * 0.42)},${f(R * 0.42)} 0 1 0 ${f(cx - R * 0.42)},${f(headY)} A${f(R * 0.42)},${f(R * 0.42)} 0 1 0 ${f(cx + R * 0.42)},${f(headY)} Z"/>` +
-    `<path fill="none" stroke="#FFFFFF" stroke-width="${f(9 * s)}" stroke-linecap="round" d="M${f(cx - 238 * s)},${f(tipY)} A${f(238 * s)},${f(80 * s)} 0 0 0 ${f(cx + 238 * s)},${f(tipY)}"/>`;
+    `<path d="${eclipseRingPath(ox, oy, s)}" fill="#FFFFFF" fill-rule="evenodd"/>` +
+    // light facet carries a hairline stroke so the ridge never opens a gap
+    `<path d="${dartLeftPath(ox, oy, s)}" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round"/>` +
+    `<path d="${dartRightPath(ox, oy, s)}" fill="#FFFFFF" opacity="0.62"/>`;
   return svgDoc(1024, 1024, body);
 }
 
+/*
+ * Launch mark geometry — MUST stay identical to the 100-unit paths in
+ * src/components/ui/brand-mark.tsx (LAUNCH_* / ECLIPSE_RING / DART_*), because
+ * the animated intro (src/components/launch/launch-intro.tsx) redraws this exact
+ * image on top of the native splash and must not shift by a pixel.
+ */
+const MARK100 = {
+  ring:
+    'M 50 11 A 39 39 0 1 0 50 89 A 39 39 0 1 0 50 11 Z ' +
+    'M 53.8 14 A 32.2 32.2 0 1 1 53.8 78.4 A 32.2 32.2 0 1 1 53.8 14 Z',
+  dart: 'M 71.5 28.5 L 28.5 45.2 L 45.2 54.8 L 54.8 71.5 Z',
+  dartRight: 'M 71.5 28.5 L 45.2 54.8 L 54.8 71.5 Z',
+};
+
+/**
+ * Native splash image: the bare mark (no squircle) on a transparent canvas,
+ * shown centered on the deep navy splash background (#0B101D). The animated
+ * intro takes over from this exact frame.
+ */
 function splashIcon() {
-  const t = THEMES.light;
-  const cx = 200;
-  const R = 92;
-  const headY = 160;
-  const tipY = 350;
-  const pin = glossyPin('sp', t, cx, headY, R, tipY, { core: 0.4, glint: false, sheen: false });
-  const defs = pin.defs + blur('spShadow', 10);
-  const body =
-    `<ellipse cx="${cx + 4}" cy="${tipY + 2}" rx="34" ry="9" fill="#0B1A3A" opacity="0.18" filter="url(#spShadow)"/>` +
-    pin.body;
-  return svgDoc(400, 400, body, defs);
+  const defs =
+    lin('spRing', [
+      [0, '#FFFFFF'],
+      [0.65, '#DCE6FF'],
+      [1, '#7CA4FF'],
+    ], 0.15, 0.85, 0.85, 0.15) +
+    lin('spDart', [
+      [0, '#FFFFFF'],
+      [1, '#E4EBFF'],
+    ], 0, 0, 1, 1) +
+    lin('spWing', [
+      [0, '#8FB3FF'],
+      [1, '#2759E3'],
+    ], 0.2, 0.2, 0.9, 0.9);
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 100 100"><defs>${defs}</defs>` +
+    `<path d="${MARK100.ring}" fill="url(#spRing)" fill-rule="evenodd"/>` +
+    `<path d="${MARK100.dart}" fill="url(#spDart)"/>` +
+    `<path d="${MARK100.dartRight}" fill="url(#spWing)"/>` +
+    `</svg>`
+  );
 }
 
 /* ------------------------------------------------------------------ */
@@ -429,19 +528,19 @@ function onboarding1(t) {
 /* ------------------------------------------------------------------ */
 
 function miniIcon(id, x, y, size) {
-  // tiny brand tile (gradient square + white pin) for notification cards
+  // tiny Gael brand tile (obsidian-sapphire squircle + Horizon-Compass emblem)
   const s = size / 1024;
   const defs =
     lin(`${id}-bg`, [
-      [0, '#5B8FFF'],
-      [1, '#1F4FD8'],
+      [0, '#182440'],
+      [1, '#060912'],
     ], 0.15, 0, 0.85, 1);
-  const R = 150;
   const body =
     `<g transform="translate(${f(x)} ${f(y)}) scale(${f(s * 1000) / 1000})">` +
-    `<rect width="1024" height="1024" rx="230" fill="url(#${id}-bg)"/>` +
-    `<path d="${pinPath(512, 440, R, 740)}" fill="#FFFFFF"/>` +
-    `<circle cx="512" cy="440" r="${R * 0.42}" fill="#2F6BFF"/>` +
+    `<rect width="1024" height="1024" rx="236" fill="url(#${id}-bg)"/>` +
+    `<path d="${eclipseRingPath(512, 512, 0.95)}" fill="#FFFFFF" fill-rule="evenodd"/>` +
+    `<path d="${dartPath(512, 512, 0.95)}" fill="#FFFFFF"/>` +
+    `<path d="${dartRightPath(512, 512, 0.95)}" fill="#4E80FF"/>` +
     `</g>`;
   return { defs, body };
 }
@@ -724,6 +823,95 @@ function empty(t) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Onboarding — "Ajusta el radio": pin, geofence ring, radius slider    */
+/* ------------------------------------------------------------------ */
+
+function onboardingRadius(t) {
+  const W = 1200;
+  const H = 1000;
+  const cx = 600;
+  const cy = 420;
+  const R = 380;
+  const dark = t === THEMES.dark;
+  const zr = 168;
+  const out = [];
+  let defs =
+    rad('rfade', [
+      [0, '#FFFFFF', 1],
+      [0.6, '#FFFFFF', 1],
+      [1, '#FFFFFF', 0],
+    ]) +
+    `<mask id="rm"><circle cx="${cx}" cy="${cy}" r="${R}" fill="url(#rfade)"/></mask>` +
+    rad('rzone', [
+      [0, t.accent, 0.2],
+      [0.8, t.accent, 0.12],
+      [1, t.accent, 0.08],
+    ]) +
+    blur('rps', 7) +
+    blur('knobSh', 8) +
+    blur('cardSh', 22) +
+    blur('thumbSh', 6);
+
+  // ---- soft top-down map, faded at the edges
+  const g = [];
+  g.push(`<rect x="${cx - R}" y="${cy - R}" width="${2 * R}" height="${2 * R}" fill="${t.ground}"/>`);
+  const blocks = [
+    [-380, -380, 200, 170], [-160, -380, 220, 150], [80, -380, 300, 130],
+    [-380, -190, 140, 190], [190, -230, 190, 150], [-380, 20, 190, 150],
+    [200, -60, 180, 220], [-380, 190, 200, 190], [-160, 200, 210, 180], [70, 190, 310, 190],
+  ];
+  for (const [x, y, w, h] of blocks)
+    g.push(`<rect x="${cx + x + 10}" y="${cy + y + 10}" width="${w - 20}" height="${h - 20}" rx="12" fill="${t.blockTop}" opacity="${dark ? 0.9 : 0.85}"/>`);
+  g.push(`<path d="M${cx - 380},${cy + 300} C${cx - 300},${cy + 230} ${cx - 220},${cy + 260} ${cx - 120},${cy + 380} L${cx - 380},${cy + 380} Z" fill="${t.park}"/>`);
+  g.push(`<path d="M${cx + 150},${cy - 380} C${cx + 190},${cy - 300} ${cx + 290},${cy - 270} ${cx + 380},${cy - 280} L${cx + 380},${cy - 380} Z" fill="${t.water}"/>`);
+  const road = (d, w) => `<path d="${d}" fill="none" stroke="${t.road}" stroke-width="${w}" stroke-linecap="round"/>`;
+  g.push(road(`M${cx - R},${cy - 180} L${cx + R},${cy - 200}`, 20));
+  g.push(road(`M${cx - R},${cy + 190} L${cx + R},${cy + 176}`, 16));
+  g.push(road(`M${cx - 150},${cy - R} L${cx - 162},${cy + R}`, 18));
+  g.push(road(`M${cx + 160},${cy - R} C${cx + 150},${cy - 40} ${cx + 186},${cy + 60} ${cx + 140},${cy + R}`, 20));
+  out.push(`<g mask="url(#rm)">${g.join('')}</g>`);
+
+  // ---- ghost of the next size (it can grow) + the live radius
+  out.push(`<circle cx="${cx}" cy="${cy}" r="${zr + 70}" fill="none" stroke="${t.accent}" stroke-opacity="0.32" stroke-width="3" stroke-dasharray="12 12" stroke-linecap="round"/>`);
+  out.push(`<circle cx="${cx}" cy="${cy}" r="${zr}" fill="url(#rzone)" stroke="${t.accent}" stroke-opacity="0.9" stroke-width="4"/>`);
+
+  // ---- resize knob on the ring edge (east), with a soft travel hint
+  const kx = cx + zr;
+  const ky = cy;
+  out.push(`<path d="M${kx + 34},${ky} L${kx + 58},${ky}" stroke="${t.accent}" stroke-opacity="0.45" stroke-width="4" stroke-linecap="round"/>`);
+  out.push(`<path d="M${kx + 50},${ky - 8} L${kx + 58},${ky} L${kx + 50},${ky + 8}" fill="none" stroke="${t.accent}" stroke-opacity="0.45" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`);
+  out.push(`<circle cx="${kx + 2}" cy="${ky + 6}" r="22" fill="${t.shadow}" opacity="${dark ? 0.6 : 0.22}" filter="url(#knobSh)"/>`);
+  out.push(`<circle cx="${kx}" cy="${ky}" r="22" fill="${dark ? '#F5F5F7' : '#FFFFFF'}"/>`);
+  out.push(`<circle cx="${kx}" cy="${ky}" r="8" fill="${t.accent}"/>`);
+
+  // ---- pin at the center
+  out.push(`<ellipse cx="${cx + 4}" cy="${cy + 2}" rx="24" ry="8" fill="${t.shadow}" opacity="${dark ? 0.6 : 0.25}" filter="url(#rps)"/>`);
+  const pin = glossyPin('rp', t, cx, cy - 104, 46, cy);
+  defs += pin.defs;
+  out.push(pin.body);
+
+  // ---- floating radius slider
+  const sw = 600;
+  const sh = 104;
+  const sx = cx - sw / 2;
+  const sy = 840;
+  out.push(`<rect x="${sx + 6}" y="${sy + 20}" width="${sw}" height="${sh}" rx="${sh / 2}" fill="${t.shadow}" opacity="${t.shadowOpacity + 0.04}" filter="url(#cardSh)"/>`);
+  out.push(`<rect x="${sx}" y="${sy}" width="${sw}" height="${sh}" rx="${sh / 2}" fill="${t.card}" opacity="${t.cardOpacity}"/>`);
+  if (dark) out.push(`<rect x="${sx + 0.75}" y="${sy + 0.75}" width="${sw - 1.5}" height="${sh - 1.5}" rx="${sh / 2 - 0.75}" fill="none" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="1.5"/>`);
+  const tx0 = sx + 64;
+  const tx1 = sx + sw - 64;
+  const ty = sy + sh / 2;
+  const tv = tx0 + (tx1 - tx0) * 0.58;
+  out.push(`<line x1="${tx0}" y1="${ty}" x2="${tx1}" y2="${ty}" stroke="${dark ? '#2A2C34' : '#E6E6EC'}" stroke-width="8" stroke-linecap="round"/>`);
+  out.push(`<line x1="${tx0}" y1="${ty}" x2="${f(tv)}" y2="${ty}" stroke="${t.accent}" stroke-width="8" stroke-linecap="round"/>`);
+  out.push(`<circle cx="${f(tv + 1)}" cy="${ty + 4}" r="24" fill="${t.shadow}" opacity="${dark ? 0.6 : 0.2}" filter="url(#thumbSh)"/>`);
+  out.push(`<circle cx="${f(tv)}" cy="${ty}" r="24" fill="${dark ? '#F5F5F7' : '#FFFFFF'}"/>`);
+  if (!dark) out.push(`<circle cx="${f(tv)}" cy="${ty}" r="23.5" fill="none" stroke="#09090D" stroke-opacity="0.06" stroke-width="1"/>`);
+
+  return svgDoc(W, H, out.join(''), defs);
+}
+
+/* ------------------------------------------------------------------ */
 /* Render                                                              */
 /* ------------------------------------------------------------------ */
 
@@ -733,14 +921,14 @@ const targets = [
   { name: 'android-icon-background', dir: OUT, file: 'android-icon-background.png', svg: androidBackground },
   { name: 'android-icon-monochrome', dir: OUT, file: 'android-icon-monochrome.png', svg: androidMonochrome },
   { name: 'splash-icon', dir: OUT, file: 'splash-icon.png', svg: splashIcon },
-  { name: 'favicon', dir: OUT, file: 'favicon.png', svg: appIcon, size: 48, round: true },
-  ...['light', 'dark'].flatMap((mode) => {
+  { name: 'favicon', dir: OUT, file: 'favicon.png', svg: appIcon, size: 48, round: true },  ...['light', 'dark'].flatMap((mode) => {
     const sfx = mode === 'dark' ? '-dark' : '';
     const t = THEMES[mode];
     return [
       { name: `onboarding-1${sfx}`, dir: ILL, file: `onboarding-1${sfx}.png`, svg: () => onboarding1(t) },
       { name: `onboarding-2${sfx}`, dir: ILL, file: `onboarding-2${sfx}.png`, svg: () => onboarding2(t) },
       { name: `onboarding-3${sfx}`, dir: ILL, file: `onboarding-3${sfx}.png`, svg: () => onboarding3(t) },
+      { name: `onboarding-radius${sfx}`, dir: ILL, file: `onboarding-radius${sfx}.png`, svg: () => onboardingRadius(t) },
       { name: `empty${sfx}`, dir: ILL, file: `empty${sfx}.png`, svg: () => empty(t) },
     ];
   }),

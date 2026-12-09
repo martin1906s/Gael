@@ -1,7 +1,7 @@
 import * as Location from 'expo-location';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Linking, Pressable, StyleSheet, View, type TextInputInstance } from 'react-native';
+import { Linking, Pressable, StyleSheet, View, type TextInputInstance } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeOut, ReduceMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -17,12 +17,14 @@ import { PrimaryButton } from '@/components/editor/primary-button';
 import { RadiusSlider } from '@/components/editor/radius-slider';
 import { SearchPill } from '@/components/editor/search-pill';
 import { EditorMap, type EditorMapHandle } from '@/components/map/editor-map';
+import { showModal } from '@/components/ui/action-modal';
 import { AppText } from '@/components/ui/app-text';
 import { Icon } from '@/components/ui/icon';
-import { previewAlarm, useCurrentLocation } from '@/engine';
+import { getTone, previewAlarm, useCurrentLocation } from '@/engine';
 import { deltaForRadius, distanceMeters, type LatLng } from '@/lib/geo';
 import { useAlarms } from '@/store/alarms';
 import { useSettings } from '@/store/settings';
+import { useToneDraft } from '@/store/tone-draft';
 import { radius as radii, space, type AlarmColor } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
 import type { GeoAlarm } from '@/types/alarm';
@@ -47,13 +49,14 @@ function draftFrom(alarm: GeoAlarm | undefined, defaultRadius: number): AlarmDra
   return {
     name: alarm?.name ?? '',
     icon: alarm?.icon ?? 'pin',
-    color: alarm?.color ?? 'coral',
+    color: alarm?.color ?? 'sky',
     radius: alarm?.radius ?? defaultRadius,
     triggerOn: alarm?.triggerOn ?? 'enter',
     loud: alarm?.loud ?? true,
     vibrate: alarm?.vibrate ?? true,
     speak: alarm?.speak ?? false,
     oneShot: alarm?.oneShot ?? false,
+    tone: alarm?.tone,
     note: alarm?.note ?? '',
   };
 }
@@ -90,13 +93,32 @@ export default function CreateAlarmScreen() {
     latitude: initialRegion.latitude,
     longitude: initialRegion.longitude,
   });
-  const [expanded, setExpanded] = useState(false);
-  const [everExpanded, setEverExpanded] = useState(false);
+  // Open directly in expanded mode when editing an existing alarm so all fields are right in view.
+  const [expanded, setExpanded] = useState(isEdit);
+  const [everExpanded, setEverExpanded] = useState(isEdit);
   const [peek, setPeek] = useState(0);
   const [permission, setPermission] = useState<PermissionStatus>('unknown');
   const [hintDismissed, setHintDismissed] = useState(false);
+  const [satellite, setSatellite] = useState(false);
 
   const patch = (p: Partial<AlarmDraft>) => setDraft((d) => ({ ...d, ...p }));
+
+  // ------------------------------------------------------------- tone picker hand-off
+  const toneKey = editing?.id ?? 'new';
+  useEffect(
+    () =>
+      useToneDraft.subscribe((s) => {
+        if (s.alarmId === toneKey)
+          setDraft((d) => (d.tone === s.tone ? d : { ...d, tone: s.tone }));
+      }),
+    [toneKey],
+  );
+  useEffect(() => () => useToneDraft.setState({ alarmId: null, tone: undefined }), []);
+  const openSounds = () => {
+    useToneDraft.setState({ alarmId: toneKey, tone: draft.tone });
+    router.push({ pathname: '/sounds', params: { alarmId: toneKey } });
+  };
+  const toneLabel = draft.tone ? getTone(draft.tone).name : 'Predeterminado';
 
   // ------------------------------------------------------------- permission
   useEffect(() => {
@@ -146,11 +168,11 @@ export default function CreateAlarmScreen() {
   const addressTitle =
     label?.title ?? (isEdit && editing.address ? editing.address : 'Buscando dirección…');
   const addressSubtitle = label?.subtitle;
-  const nameSuggestion = label?.suggestion ?? 'Mi alarma';
+  const nameSuggestion = label?.suggestion ?? 'Mi destino';
 
   // Only worth showing when it changes what happens next: already inside the radius.
   const distance = location ? distanceMeters(location, center) : null;
-  const distanceText = distance != null && distance <= draft.radius ? 'Estás dentro' : null;
+  const distanceText = distance != null && distance <= draft.radius ? 'En destino' : null;
 
   // ------------------------------------------------------------- radius <-> map
   const lastFit = useRef(0);
@@ -190,14 +212,21 @@ export default function CreateAlarmScreen() {
       return;
     }
     if (permission === 'denied') {
-      Alert.alert(
-        'Ubicación desactivada',
-        'Para centrar el mapa en ti, permite el acceso a tu ubicación en Ajustes.',
-        [
-          { text: 'Ahora no', style: 'cancel' },
-          { text: 'Abrir Ajustes', onPress: () => Linking.openSettings() },
+      showModal({
+        icon: 'locationOff',
+        tone: 'warning',
+        title: 'Ubicación desactivada',
+        description:
+          'Permite el acceso a tu ubicación en Ajustes para centrar el mapa donde estás.',
+        actions: [
+          { label: 'Ahora no', variant: 'cancel' },
+          {
+            label: 'Abrir ajustes',
+            variant: 'primary',
+            onPress: () => Linking.openSettings(),
+          },
         ],
-      );
+      });
     }
   };
 
@@ -216,7 +245,7 @@ export default function CreateAlarmScreen() {
       draft.name.trim() ||
       (label ? label.suggestion : '') ||
       (label ? label.title : '') ||
-      'Mi alarma';
+      'Mi destino';
     const address = label
       ? [label.title, label.subtitle].filter(Boolean).join(', ')
       : editing?.address;
@@ -234,6 +263,7 @@ export default function CreateAlarmScreen() {
       loud: draft.loud,
       vibrate: draft.vibrate,
       speak: draft.speak,
+      tone: draft.tone,
       note,
     };
     const store = useAlarms.getState();
@@ -246,18 +276,25 @@ export default function CreateAlarmScreen() {
   const confirmDelete = () => {
     if (!editing) return;
     haptic.warning();
-    Alert.alert('¿Eliminar alarma?', `“${editing.name}” dejará de avisarte.`, [
-      { text: 'Cancelar', style: 'cancel' },
-      {
-        text: 'Eliminar',
-        style: 'destructive',
-        onPress: () => {
-          useAlarms.getState().remove(editing.id);
-          haptic.medium();
-          close();
+    showModal({
+      icon: 'trash',
+      tone: 'danger',
+      title: '¿Eliminar destino?',
+      description: `«${editing.name}» dejará de avisarte al llegar.`,
+      actions: [
+        { label: 'Cancelar', variant: 'cancel' },
+        {
+          label: 'Eliminar',
+          variant: 'destructive',
+          icon: 'trash',
+          onPress: () => {
+            useAlarms.getState().remove(editing.id);
+            haptic.medium();
+            close();
+          },
         },
-      },
-    ]);
+      ],
+    });
   };
 
   const preview = () => {
@@ -276,6 +313,7 @@ export default function CreateAlarmScreen() {
         radius={draft.radius}
         color={tint}
         icon={draft.icon}
+        satellite={satellite}
         onCenterSettled={setCenter}
         onUserMove={() => {
           userMoved.current = true;
@@ -331,6 +369,25 @@ export default function CreateAlarmScreen() {
         />
       </Animated.View>
 
+      {/* Floating satellite layer switch above the collapsed sheet */}
+      {!expanded ? (
+        <Animated.View
+          entering={FadeIn.duration(200).delay(120).reduceMotion(ReduceMotion.System)}
+          exiting={FadeOut.duration(140)}
+          style={[styles.layerBtn, { bottom: (peek > 0 ? peek : 240) + space.md }]}>
+          <GlassButton
+            icon="layers"
+            size={40}
+            active={satellite}
+            label={satellite ? 'Mapa estándar' : 'Vista satélite'}
+            onPress={() => {
+              haptic.selection();
+              setSatellite((s) => !s);
+            }}
+          />
+        </Animated.View>
+      ) : null}
+
       <EditorSheet
         expanded={expanded}
         onExpandedChange={expand}
@@ -344,6 +401,12 @@ export default function CreateAlarmScreen() {
             subtitle={addressSubtitle}
             distance={distanceText}
             loading={geocoding && !label}
+            expanded={expanded}
+            onToggleExpand={() => {
+              haptic.light();
+              expand(!expanded);
+            }}
+            onClose={close}
           />
         }
         summary={
@@ -365,6 +428,8 @@ export default function CreateAlarmScreen() {
             nameRef={nameRef}
             onPreview={isEdit ? preview : undefined}
             onDelete={isEdit ? confirmDelete : undefined}
+            toneLabel={toneLabel}
+            onPickTone={openSounds}
           />
         ) : null}
       </EditorSheet>
@@ -397,5 +462,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   hintTexts: { flex: 1, gap: 2 },
-  summary: { paddingHorizontal: SHEET_MARGIN, paddingBottom: space.md },
+  layerBtn: { position: 'absolute', right: space.lg },
+  summary: { paddingHorizontal: SHEET_MARGIN, paddingBottom: space.sm },
 });

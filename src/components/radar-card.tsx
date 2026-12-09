@@ -1,13 +1,12 @@
-import { Linking, StyleSheet, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 
 import { AppText } from '@/components/ui/app-text';
-import { Button } from '@/components/ui/cartoon-button';
-import { Card } from '@/components/ui/card';
-import { IconTile } from '@/components/ui/icon-tile';
+import { SCREEN_MARGIN } from '@/components/ui/glass-header';
+import { Icon } from '@/components/ui/icon';
 import { requestPermissions, useEngineStatus } from '@/engine';
 import { useTheme } from '@/theme/use-theme';
-import { space } from '@/theme/tokens';
+import { fonts, hairline, radius, space } from '@/theme/tokens';
 import type { GeoAlarm } from '@/types/alarm';
 
 export interface RadarCardProps {
@@ -15,9 +14,8 @@ export interface RadarCardProps {
 }
 
 /**
- * Contextual status card. Renders only when something needs fixing
- * (location permission missing, or monitoring stopped while alarms are on).
- * When everything works it renders nothing: the list speaks for itself.
+ * Compact, card-free inline status strip.
+ * Renders only when location permission is missing or monitoring stopped while alarms are active.
  */
 export function RadarCard({ alarms }: RadarCardProps) {
   const { colors } = useTheme();
@@ -28,9 +26,8 @@ export function RadarCard({ alarms }: RadarCardProps) {
   const stopped = !noPermission && mode === 'off' && hasActive;
   if (!noPermission && !stopped) return null;
 
-  const title = noPermission ? 'Ubicación desactivada' : 'Alarmas en pausa';
-  const body = noPermission ? 'Sin ubicación no podemos avisarte.' : 'Abre los ajustes para reactivar la ubicación.';
-  const cta = permission === 'undetermined' ? 'Permitir ubicación' : 'Abrir ajustes';
+  const title = noPermission ? 'Ubicación desactivada' : 'Monitoreo en pausa';
+  const cta = permission === 'undetermined' ? 'Permitir' : 'Ajustes';
 
   const fix = async () => {
     if (permission === 'undetermined') {
@@ -42,25 +39,61 @@ export function RadarCard({ alarms }: RadarCardProps) {
   };
 
   return (
-    <Animated.View entering={FadeIn.duration(240)} exiting={FadeOut.duration(180)}>
-      <Card contentStyle={styles.face}>
-        <View style={styles.row}>
-          <IconTile icon="locationOff" color={colors.danger} background={colors.coralSoft} size={40} iconSize={20} />
-          <View style={styles.text}>
-            <AppText variant="headline">{title}</AppText>
-            <AppText variant="callout" color={colors.inkSoft}>
-              {body}
-            </AppText>
-          </View>
-        </View>
-        <Button title={cta} variant="tinted" size="md" onPress={fix} />
-      </Card>
+    <Animated.View
+      entering={FadeIn.duration(200)}
+      exiting={FadeOut.duration(150)}
+      style={[
+        styles.strip,
+        {
+          backgroundColor: colors.fill,
+          borderTopColor: colors.line,
+          borderBottomColor: colors.line,
+        },
+      ]}>
+      <Icon name="locationOff" size={18} color={colors.warning} strokeWidth={2.1} />
+      <View style={styles.text}>
+        <AppText variant="callout" style={styles.title} numberOfLines={1}>
+          {title}
+        </AppText>
+        <AppText variant="caption" color={colors.inkSoft} numberOfLines={1}>
+          Actívala para recibir avisos al llegar.
+        </AppText>
+      </View>
+      <Pressable
+        onPress={fix}
+        hitSlop={8}
+        accessibilityRole="button"
+        accessibilityLabel={cta}
+        style={({ pressed }) => [
+          styles.cta,
+          { backgroundColor: colors.card, opacity: pressed ? 0.75 : 1 },
+        ]}>
+        <AppText variant="caption" color={colors.ink} style={styles.ctaText}>
+          {cta}
+        </AppText>
+      </Pressable>
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  face: { padding: space.lg, gap: space.lg },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  text: { flex: 1, gap: 2 },
+  strip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    paddingHorizontal: SCREEN_MARGIN,
+    paddingVertical: space.md,
+    borderTopWidth: hairline,
+    borderBottomWidth: hairline,
+  },
+  text: { flex: 1, gap: 1 },
+  title: { fontFamily: fonts.semibold },
+  cta: {
+    paddingHorizontal: space.md,
+    height: 30,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ctaText: { fontFamily: fonts.semibold },
 });

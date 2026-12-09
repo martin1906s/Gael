@@ -5,6 +5,7 @@ import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'reac
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { Icon, type IconName } from '@/components/ui/icon';
 import { elevation, hairline, radius } from '@/theme/tokens';
+import { withAlpha } from '@/components/ringing/color';
 import { useTheme } from '@/theme/use-theme';
 
 export interface GlassSurfaceProps {
@@ -28,14 +29,10 @@ export function GlassSurface({ children, style, rounded = radius.pill }: GlassSu
           styles.clip,
           {
             borderRadius: rounded,
-            borderColor: dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)',
+            borderColor: withAlpha(colors.ink, dark ? 0.1 : 0.06),
             backgroundColor: ios
-              ? dark
-                ? 'rgba(30,30,35,0.55)'
-                : 'rgba(255,255,255,0.62)'
-              : dark
-                ? colors.elevated
-                : 'rgba(255,255,255,0.97)',
+              ? withAlpha(colors.elevated, dark ? 0.55 : 0.62)
+              : withAlpha(colors.elevated, 0.97),
           },
         ]}>
         {ios ? (
@@ -56,12 +53,14 @@ export interface GlassButtonProps {
   label: string;
   onPress: () => void;
   size?: number;
+  /** Highlight glyph in accent (e.g. active map layer). */
+  active?: boolean;
   /** Small dot badge (e.g. permission problem). */
   badge?: boolean;
 }
 
-/** Round blur-material icon button (close, recenter). */
-export function GlassButton({ icon, label, onPress, size = 44, badge }: GlassButtonProps) {
+/** Round blur-material icon button (close, recenter, layers). */
+export function GlassButton({ icon, label, onPress, size = 44, active, badge }: GlassButtonProps) {
   const { colors } = useTheme();
   return (
     <PressableScale
@@ -72,7 +71,12 @@ export function GlassButton({ icon, label, onPress, size = 44, badge }: GlassBut
       scaleTo={0.92}>
       <GlassSurface rounded={size / 2} style={{ width: size, height: size }}>
         <View style={styles.center}>
-          <Icon name={icon} size={20} color={colors.ink} strokeWidth={2} />
+          <Icon
+            name={icon}
+            size={size <= 40 ? 18 : 20}
+            color={active ? colors.accent : colors.ink}
+            strokeWidth={2}
+          />
         </View>
       </GlassSurface>
       {badge ? (

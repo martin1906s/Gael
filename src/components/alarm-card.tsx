@@ -1,4 +1,4 @@
-import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
   Extrapolation,
@@ -17,35 +17,52 @@ import Animated, {
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { AppText } from '@/components/ui/app-text';
-import { Card } from '@/components/ui/card';
 import { Switch } from '@/components/ui/cartoon-switch';
+import { SCREEN_MARGIN } from '@/components/ui/glass-header';
 import { Icon } from '@/components/ui/icon';
 import { IconTile } from '@/components/ui/icon-tile';
-import { PressableScale } from '@/components/ui/pressable-scale';
 import { useHaptics } from '@/components/ui/use-haptics';
 import { distanceMeters, formatDistance } from '@/lib/geo';
 import { useTheme } from '@/theme/use-theme';
-import { radius, space, springs } from '@/theme/tokens';
+import { hairline, springs } from '@/theme/tokens';
 import type { GeoAlarm } from '@/types/alarm';
 
-const STAGGER_MS = 40;
+const STAGGER_MS = 35;
 const STAGGER_CAP = 6;
-const DELETE_AT = 96;
-const TILE = 44;
+const DELETE_AT = 92;
+const TILE = 40;
+const GAP = 14;
+export const ALARM_ROW_INSET = SCREEN_MARGIN + TILE + GAP;
 /** Beyond this the distance stops being useful; show the place instead. */
 const NEAR_KM = 30;
 
 export interface AlarmCardProps {
   alarm: GeoAlarm;
   index: number;
+  isLast?: boolean;
   location: { latitude: number; longitude: number } | null;
   onPress: () => void;
+  onLongPress?: () => void;
   onToggle: (enabled: boolean) => void;
   onDelete: () => void;
 }
 
-export function AlarmCard({ alarm, index, location, onPress, onToggle, onDelete }: AlarmCardProps) {
-  const { colors } = useTheme();
+/**
+ * Open architectural destination row (no boxed card wrapper):
+ * sits directly on the canvas with an inset hairline divider, live tabular distance,
+ * swipe-to-delete reveal, and tactile press highlight.
+ */
+export function AlarmCard({
+  alarm,
+  index,
+  isLast = false,
+  location,
+  onPress,
+  onLongPress,
+  onToggle,
+  onDelete,
+}: AlarmCardProps) {
+  const { colors, dark } = useTheme();
   const haptics = useHaptics();
   const reduced = useReducedMotion();
   const { width } = useWindowDimensions();
@@ -73,8 +90,7 @@ export function AlarmCard({ alarm, index, location, onPress, onToggle, onDelete 
     onUpdate: (e) => {
       'worklet';
       const t = e.translationX;
-      // 1:1 to the left, rubber-band resistance to the right.
-      x.set(t < 0 ? t : (t * 30) / (30 + t));
+      x.set(t < 0 ? t : (t * 24) / (24 + t));
     },
     onDeactivate: (e) => {
       'worklet';
@@ -86,36 +102,40 @@ export function AlarmCard({ alarm, index, location, onPress, onToggle, onDelete 
           }),
         );
       } else {
-        x.set(withSpring(0, { duration: 400, dampingRatio: 0.85, velocity: e.velocityX }));
+        x.set(withSpring(0, { duration: 380, dampingRatio: 0.88, velocity: e.velocityX }));
       }
     },
   });
 
-  const cardStyle = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
+  const rowStyle = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
   const actionStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(-x.get(), [0, 24], [0, 1], Extrapolation.CLAMP),
+    opacity: interpolate(-x.get(), [0, 20], [0, 1], Extrapolation.CLAMP),
   }));
   const glyphStyle = useAnimatedStyle(() => {
-    const p = interpolate(-x.get(), [24, DELETE_AT], [0, 1], Extrapolation.CLAMP);
+    const p = interpolate(-x.get(), [20, DELETE_AT], [0, 1], Extrapolation.CLAMP);
     return {
       opacity: p,
-      transform: [{ scale: withSpring(armed.get() ? 1.1 : 0.85 + p * 0.15, springs.snappy) }],
+      transform: [{ scale: withSpring(armed.get() ? 1.08 : 0.88 + p * 0.12, springs.snappy) }],
     };
   });
 
-  // One secondary line: live distance when it is useful, otherwise where it is.
-  let secondary: string;
-  let secondaryTone = colors.inkSoft;
   const d = location ? distanceMeters(location, alarm) : null;
+  const inside = alarm.enabled && d !== null && d <= alarm.radius;
+
+  let secondary: string;
+  let secondaryTone = colors.inkMuted;
   if (!alarm.enabled) {
-    secondary = 'En pausa';
-  } else if (d !== null && d <= alarm.radius) {
-    secondary = 'Estás dentro';
-    secondaryTone = colors.success;
+    secondary = `En pausa · ${formatDistance(alarm.radius)}`;
+  } else if (inside) {
+    secondary = 'En destino';
+    secondaryTone = colors.accent;
   } else if (d !== null && d - alarm.radius < NEAR_KM * 1000) {
     secondary = `A ${formatDistance(d - alarm.radius)} · ${alarm.triggerOn === 'enter' ? 'al llegar' : 'al salir'}`;
+    secondaryTone = colors.inkSoft;
   } else {
-    secondary = alarm.address ?? `${alarm.triggerOn === 'enter' ? 'Al llegar' : 'Al salir'} · ${formatDistance(alarm.radius)}`;
+    secondary =
+      alarm.address?.split(',')[0]?.trim() ||
+      `${alarm.triggerOn === 'enter' ? 'Al llegar' : 'Al salir'} · ${formatDistance(alarm.radius)}`;
   }
 
   const order = Math.min(index, STAGGER_CAP);
@@ -124,18 +144,22 @@ export function AlarmCard({ alarm, index, location, onPress, onToggle, onDelete 
     <Animated.View
       entering={
         reduced
-          ? FadeIn.duration(200)
+          ? FadeIn.duration(180)
           : FadeInDown.springify()
               .damping(springs.gentle.damping)
               .stiffness(springs.gentle.stiffness)
               .delay(order * STAGGER_MS)
       }
-      exiting={FadeOut.duration(160)}
-      layout={LinearTransition.springify().damping(springs.gentle.damping).stiffness(springs.gentle.stiffness)}>
-      {/* Destructive action revealed behind the card */}
-      <Animated.View pointerEvents="none" style={[styles.action, { backgroundColor: colors.danger }, actionStyle]}>
+      exiting={FadeOut.duration(150)}
+      layout={LinearTransition.springify()
+        .damping(springs.gentle.damping)
+        .stiffness(springs.gentle.stiffness)}>
+      {/* Destructive action revealed underneath */}
+      <Animated.View
+        pointerEvents="none"
+        style={[styles.action, { backgroundColor: colors.danger }, actionStyle]}>
         <Animated.View style={[styles.actionGlyph, glyphStyle]}>
-          <Icon name="trash" size={22} color="#FFFFFF" />
+          <Icon name="trash" size={20} color="#FFFFFF" />
           <AppText variant="caption" color="#FFFFFF">
             Eliminar
           </AppText>
@@ -143,37 +167,64 @@ export function AlarmCard({ alarm, index, location, onPress, onToggle, onDelete 
       </Animated.View>
 
       <GestureDetector gesture={pan}>
-        <Animated.View style={cardStyle}>
-          <PressableScale
+        <Animated.View style={[{ backgroundColor: colors.paper }, rowStyle]}>
+          <Pressable
             onPress={onPress}
+            onLongPress={onLongPress}
+            delayLongPress={320}
             accessibilityRole="button"
             accessibilityLabel={`${alarm.name}. ${secondary}`}
-            accessibilityHint="Desliza a la izquierda para eliminar"
+            accessibilityHint="Toca para ver detalles, mantén pulsado para acciones rápidas o desliza para eliminar"
             accessibilityActions={[{ name: 'delete', label: 'Eliminar' }]}
             onAccessibilityAction={(e) => {
               if (e.nativeEvent.actionName === 'delete') onDelete();
-            }}>
-            <Card contentStyle={styles.face}>
-              <IconTile
-                icon={alarm.icon}
-                color={alarm.enabled ? tint : colors.inkMuted}
-                background={alarm.enabled ? soft : colors.fill}
-                size={TILE}
-                iconSize={22}
-              />
+            }}
+            style={({ pressed }) => [
+              styles.face,
+              pressed && {
+                backgroundColor: dark ? 'rgba(255,255,255,0.045)' : 'rgba(9,9,13,0.035)',
+              },
+            ]}>
+            <IconTile
+              icon={alarm.icon}
+              color={alarm.enabled ? tint : colors.inkMuted}
+              background={alarm.enabled ? soft : colors.fill}
+              size={TILE}
+              iconSize={20}
+            />
 
-              <View style={styles.body}>
-                <AppText variant="headline" color={alarm.enabled ? colors.ink : colors.inkSoft} numberOfLines={1}>
-                  {alarm.name}
-                </AppText>
+            <View style={styles.body}>
+              <AppText
+                variant="headline"
+                color={alarm.enabled ? colors.ink : colors.inkMuted}
+                numberOfLines={1}>
+                {alarm.name}
+              </AppText>
+              <View style={styles.metaRow}>
+                {inside ? (
+                  <View style={[styles.liveDot, { backgroundColor: colors.accent }]} />
+                ) : null}
                 <AppText variant="caption" tabular color={secondaryTone} numberOfLines={1}>
                   {secondary}
                 </AppText>
               </View>
+            </View>
 
-              <Switch value={alarm.enabled} onValueChange={onToggle} accessibilityLabel={`Activar ${alarm.name}`} />
-            </Card>
-          </PressableScale>
+            <Switch
+              value={alarm.enabled}
+              onValueChange={onToggle}
+              accessibilityLabel={`Activar ${alarm.name}`}
+            />
+          </Pressable>
+
+          {!isLast ? (
+            <View
+              style={[
+                styles.divider,
+                { marginLeft: ALARM_ROW_INSET, backgroundColor: colors.line },
+              ]}
+            />
+          ) : null}
         </Animated.View>
       </GestureDetector>
     </Animated.View>
@@ -183,18 +234,20 @@ export function AlarmCard({ alarm, index, location, onPress, onToggle, onDelete 
 const styles = StyleSheet.create({
   action: {
     ...StyleSheet.absoluteFill,
-    borderRadius: radius.lg,
-    borderCurve: 'continuous',
     alignItems: 'flex-end',
     justifyContent: 'center',
-    paddingRight: space.xl,
+    paddingRight: SCREEN_MARGIN + 4,
   },
   actionGlyph: { alignItems: 'center', gap: 2 },
   face: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.md + 2,
-    padding: space.lg,
+    gap: GAP,
+    paddingHorizontal: SCREEN_MARGIN,
+    paddingVertical: 14,
   },
   body: { flex: 1, gap: 2 },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  liveDot: { width: 6, height: 6, borderRadius: 3 },
+  divider: { height: hairline },
 });

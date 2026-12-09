@@ -10,23 +10,22 @@ import {
 
 import { AppText } from '@/components/ui/app-text';
 import { Icon, type IconName } from '@/components/ui/icon';
-import { elevation, fonts, hairline, radius, space } from '@/theme/tokens';
+import { fonts, hairline, space } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
 
-/** Surface colors for the editor sheet (iOS grouped-sheet hierarchy). */
+/** Surface colors for the editor sheet (clean open sheet without nested card shadows). */
 export function useSheetColors() {
   const { colors, dark } = useTheme();
   return {
-    /** Sheet background (grouped background). */
-    sheet: dark ? colors.card : colors.paper,
-    /** Inset row / card background. */
-    row: dark ? colors.elevated : colors.card,
-    /** Pressed row. */
+    /** Sheet surface. */
+    sheet: dark ? colors.card : colors.card,
+    /** Open row background (transparent directly on the sheet). */
+    row: 'transparent',
+    /** Pressed row wash. */
     rowPressed: colors.fill,
     separator: colors.line,
     grabber: colors.inkMuted,
-    /** Dark mode cards get a hairline edge instead of a shadow. */
-    cardEdge: dark ? colors.line : 'transparent',
+    cardEdge: colors.line,
     dark,
   };
 }
@@ -34,7 +33,7 @@ export function useSheetColors() {
 /** Sheet content margins (DESIGN: screen margins 20). */
 export const SHEET_MARGIN = space.lg + space.xs;
 
-/** Inset grouped section: small uppercase header, content, optional footnote. */
+/** Open section: small uppercase header, content, optional footnote. */
 export function Section({
   title,
   footer,
@@ -62,48 +61,39 @@ export function Section({
   );
 }
 
-/** Rounded inset card; separates its children with hairlines inset past the icon. */
-export function InsetGroup({
-  children,
-  inset = space.lg,
-}: {
-  children: ReactNode;
-  inset?: number;
-}) {
+/** Open hairline-divided group (no nested card box or shadow inside the sheet). */
+export function InsetGroup({ children, inset = 0 }: { children: ReactNode; inset?: number }) {
   const sc = useSheetColors();
   const items = Children.toArray(children).filter(Boolean);
   return (
-    <View style={[styles.groupShadow, sc.dark ? null : elevation(1)]}>
-      <View
-        style={[
-          styles.group,
-          {
-            backgroundColor: sc.row,
-            borderColor: sc.cardEdge,
-            borderWidth: sc.dark ? hairline : 0,
-          },
-        ]}>
-        {items.map((child, i) => (
-          <Fragment key={i}>
-            {i > 0 ? (
-              <View
-                style={[styles.separator, { marginLeft: inset, backgroundColor: sc.separator }]}
-              />
-            ) : null}
-            {child}
-          </Fragment>
-        ))}
-      </View>
+    <View
+      style={[
+        styles.group,
+        {
+          borderTopColor: sc.separator,
+          borderBottomColor: sc.separator,
+        },
+      ]}>
+      {items.map((child, i) => (
+        <Fragment key={i}>
+          {i > 0 ? (
+            <View
+              style={[styles.separator, { marginLeft: inset, backgroundColor: sc.separator }]}
+            />
+          ) : null}
+          {child}
+        </Fragment>
+      ))}
     </View>
   );
 }
 
-/** Rounded-square icon tile at the start of rows: soft tinted background, colored glyph. */
-export function RowIcon({ name, color, soft }: { name: IconName; color?: string; soft?: string }) {
+/** Clean monochrome leading icon (no colored cartoon square). */
+export function RowIcon({ name, color }: { name: IconName; color?: string; soft?: string }) {
   const { colors } = useTheme();
   return (
-    <View style={[styles.rowIcon, { backgroundColor: soft ?? colors.accentSoft }]}>
-      <Icon name={name} size={20} color={color ?? colors.accent} strokeWidth={2} />
+    <View style={styles.rowIcon}>
+      <Icon name={name} size={19} color={color ?? colors.inkSoft} strokeWidth={1.95} />
     </View>
   );
 }
@@ -114,12 +104,11 @@ export interface RowProps {
   leading?: ReactNode;
   trailing?: ReactNode;
   onPress?: () => void;
-  /** Title color (e.g. accent for actions, danger for destructive). */
   tint?: string;
   accessibilityLabel?: string;
 }
 
-/** Inset-grouped list row. */
+/** Open list row directly on the sheet canvas. */
 export function Row({
   title,
   subtitle,
@@ -161,7 +150,7 @@ export interface TextFieldProps extends TextInputProps {
   ref?: Ref<TextInputInstance>;
 }
 
-/** Borderless text field meant to sit inside an InsetGroup. */
+/** Clean borderless text field sitting inside an open hairline group. */
 export function TextField({ ref, style, multiline, ...rest }: TextFieldProps) {
   const { colors } = useTheme();
   return (
@@ -178,35 +167,34 @@ export function TextField({ ref, style, multiline, ...rest }: TextFieldProps) {
 }
 
 const styles = StyleSheet.create({
-  section: { marginBottom: space.xxl },
-  sectionTitle: { marginLeft: space.lg, marginBottom: space.sm },
-  sectionFooter: { marginHorizontal: space.lg, marginTop: space.sm },
-  groupShadow: { borderRadius: radius.lg },
-  group: { borderRadius: radius.lg, overflow: 'hidden' },
+  section: { marginBottom: space.xl },
+  sectionTitle: { marginBottom: space.sm },
+  sectionFooter: { marginTop: space.sm },
+  group: {
+    borderTopWidth: hairline,
+    borderBottomWidth: hairline,
+  },
   separator: { height: hairline },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.md,
-    minHeight: 52,
-    paddingHorizontal: space.lg,
-    paddingVertical: space.md,
+    gap: 12,
+    minHeight: 48,
+    paddingVertical: 10,
   },
   rowTexts: { flex: 1, gap: 2 },
   rowIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: radius.sm,
+    width: 24,
+    height: 24,
     alignItems: 'center',
     justifyContent: 'center',
   },
   input: {
-    minHeight: 50,
-    paddingHorizontal: space.lg,
-    paddingVertical: space.md,
+    minHeight: 48,
+    paddingVertical: 10,
     fontFamily: fonts.regular,
-    fontSize: 17,
-    letterSpacing: -0.3,
+    fontSize: 16,
+    letterSpacing: -0.2,
   },
-  multiline: { minHeight: 96, textAlignVertical: 'top', paddingTop: space.md },
+  multiline: { minHeight: 84, textAlignVertical: 'top', paddingTop: 12 },
 });

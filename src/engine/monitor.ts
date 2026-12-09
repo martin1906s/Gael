@@ -9,7 +9,9 @@
  *   Android foreground service, as a robust fallback for missed region events.
  */
 import * as Location from 'expo-location';
+import { LocationActivityType } from 'expo-location';
 import * as Notifications from 'expo-notifications';
+import { IosAuthorizationStatus } from 'expo-notifications';
 
 import { distanceMeters } from '@/lib/geo';
 import { useAlarms } from '@/store/alarms';
@@ -44,7 +46,7 @@ export async function requestPermissions(): Promise<{
     ios: { allowAlert: true, allowSound: true, allowBadge: false },
   });
   const notifications =
-    notif.granted || notif.ios?.status === Notifications.IosAuthorizationStatus.PROVISIONAL;
+    notif.granted || notif.ios?.status === IosAuthorizationStatus.PROVISIONAL;
 
   let background = false;
   if (foreground && backgroundSupported) {
@@ -158,12 +160,12 @@ async function startBackground(alarms: GeoAlarm[]) {
       // Batch delivery to save battery; geofences give the fast path.
       deferredUpdatesDistance: 75,
       deferredUpdatesInterval: 30_000,
-      activityType: Location.LocationActivityType.OtherNavigation,
+      activityType: LocationActivityType.OtherNavigation,
       pausesUpdatesAutomatically: false,
       showsBackgroundLocationIndicator: false,
       foregroundService: {
-        notificationTitle: `Avísame está vigilando ${n} ${n === 1 ? 'lugar' : 'lugares'}`,
-        notificationBody: 'Te avisaremos al llegar. Toca para abrir.',
+        notificationTitle: `Gael vigila ${n} ${n === 1 ? 'destino' : 'destinos'}`,
+        notificationBody: 'Tu destino te despierta. Toca para abrir.',
         notificationColor: palette.sky,
         killServiceOnDestroy: false,
       },

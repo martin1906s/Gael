@@ -6,7 +6,7 @@ import { haptic } from './haptics';
 import { AppText } from '@/components/ui/app-text';
 import { Icon, type IconName } from '@/components/ui/icon';
 import { withAlpha } from '@/components/ringing/color';
-import { fonts, radius } from '@/theme/tokens';
+import { fonts, palette, radius } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
 
 export interface SegmentOption<T extends string> {
@@ -56,7 +56,7 @@ export function Segmented<T extends string>({ options, value, onChange }: Segmen
         style={[
           styles.thumb,
           {
-            backgroundColor: dark ? withAlpha(colors.inkMuted, 0.55) : colors.card,
+            backgroundColor: dark ? withAlpha(colors.inkMuted, 0.4) : colors.card,
           },
           thumbStyle,
         ]}
@@ -116,7 +116,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm - PAD,
     ...Platform.select({
       ios: {
-        shadowColor: '#000000',
+        shadowColor: palette.ink,
         shadowOffset: { width: 0, height: 3 },
         shadowOpacity: 0.12,
         shadowRadius: 8,

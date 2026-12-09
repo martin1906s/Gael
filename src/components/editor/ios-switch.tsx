@@ -127,7 +127,7 @@ const styles = StyleSheet.create({
     backgroundColor: palette.card,
     ...Platform.select({
       ios: {
-        shadowColor: '#000000',
+        shadowColor: palette.ink,
         shadowOffset: { width: 0, height: 3 },
         shadowOpacity: 0.15,
         shadowRadius: 4,

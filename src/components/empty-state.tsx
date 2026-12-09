@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/cartoon-button';
 import { type IconName } from '@/components/ui/icon';
 import { IconTile } from '@/components/ui/icon-tile';
 import { useTheme } from '@/theme/use-theme';
-import { hairline, space, springs } from '@/theme/tokens';
+import { hairline, radius, space, springs } from '@/theme/tokens';
 
 export interface EmptyStateProps {
   /** Glyph at the center of the rings. */
@@ -71,8 +71,15 @@ export function EmptyState({ icon, title, body, illustration, action }: EmptySta
         ) : null}
       </Animated.View>
       {action ? (
-        <Animated.View entering={reduced ? FadeIn.duration(200) : FadeInDown.duration(360).delay(160)}>
-          <Button title={action.title} iconName={action.icon ?? 'add'} onPress={action.onPress} style={styles.cta} />
+        <Animated.View entering={reduced ? FadeIn.duration(200) : FadeInDown.duration(340).delay(140)}>
+          <Button
+            title={action.title}
+            iconName={action.icon ?? 'add'}
+            color={colors.ink}
+            textColor={colors.paper}
+            onPress={action.onPress}
+            style={styles.cta}
+          />
         </Animated.View>
       ) : null}
     </View>
@@ -80,10 +87,10 @@ export function EmptyState({ icon, title, body, illustration, action }: EmptySta
 }
 
 const styles = StyleSheet.create({
-  root: { alignItems: 'center', paddingHorizontal: space.xl, paddingTop: space.lg, gap: space.xl },
+  root: { alignItems: 'center', paddingHorizontal: space.xl, paddingTop: space.md, gap: space.lg },
   art: { width: SIZE, height: SIZE, alignItems: 'center', justifyContent: 'center' },
-  ring: { position: 'absolute', borderRadius: 999, borderWidth: hairline * 2 },
-  illustration: { width: 220, height: 180 },
+  ring: { position: 'absolute', borderRadius: radius.pill, borderWidth: hairline * 1.5 },
+  illustration: { width: 232, height: 186 },
   copy: { alignItems: 'center', gap: space.sm },
   body: { maxWidth: 300 },
   cta: { minWidth: 200 },

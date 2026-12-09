@@ -16,23 +16,67 @@ import type { GeoAlarm } from '@/types/alarm';
 import { RING_TIMEOUT_MS, notificationId } from './constants';
 import { useEngineStore } from './status';
 import { loadSettings } from './storage';
+import { getTone, resolveTone, type ToneId } from './tones';
 
 const KEEP_AWAKE_TAG = 'avisame-ringing';
 
-/* eslint-disable @typescript-eslint/no-require-imports */
-const ALARM_SOUND = require('../../assets/sounds/alarm.wav') as number;
 const CHIME_SOUND = require('../../assets/sounds/chime.wav') as number;
-/* eslint-enable @typescript-eslint/no-require-imports */
 
-let alarmPlayer: AudioPlayer | null = null;
+/** One looping player per tone, created on first use. */
+const tonePlayers = new Map<ToneId, AudioPlayer>();
 let chimePlayer: AudioPlayer | null = null;
 let hapticTimer: ReturnType<typeof setInterval> | null = null;
 let timeoutTimer: ReturnType<typeof setTimeout> | null = null;
 
-function players() {
-  alarmPlayer ??= createAudioPlayer(ALARM_SOUND);
+function tonePlayer(id: ToneId) {
+  let p = tonePlayers.get(id);
+  if (!p) {
+    p = createAudioPlayer(getTone(id).asset);
+    tonePlayers.set(id, p);
+  }
+  return p;
+}
+
+function chime() {
   chimePlayer ??= createAudioPlayer(CHIME_SOUND);
-  return { alarm: alarmPlayer, chime: chimePlayer };
+  return chimePlayer;
+}
+
+// ─── Tone preview (Sonidos screen) ──────────────────────────────────────────
+
+/** One preview at a time; stops by itself after about one loop. */
+const PREVIEW_MS = 6000;
+let previewPlayer: AudioPlayer | null = null;
+let previewTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** Play `id` once through the shared preview player (stops any previous preview). */
+export function previewTone(id: ToneId, opts: { onEnd?: () => void } = {}) {
+  stopPreview();
+  const source = getTone(id).asset;
+  try {
+    if (previewPlayer) previewPlayer.replace(source);
+    else previewPlayer = createAudioPlayer(source);
+    previewPlayer.loop = true;
+    previewPlayer.volume = 1;
+    previewPlayer.play();
+  } catch {
+    return;
+  }
+  previewTimer = setTimeout(() => {
+    stopPreview();
+    opts.onEnd?.();
+  }, PREVIEW_MS);
+}
+
+export function stopPreview() {
+  if (previewTimer) clearTimeout(previewTimer);
+  previewTimer = null;
+  try {
+    previewPlayer?.pause();
+    previewPlayer?.seekTo(0).catch(() => {});
+  } catch {
+    // player released; nothing to stop
+  }
 }
 
 /** Phrase spoken/shown for an alarm ("Llegaste a Casa" / "Saliste de Casa"). */
@@ -56,11 +100,12 @@ function startVibration() {
 
 /** Stop sound, vibration, speech and keep-awake — but leave ringingId alone. */
 function silence() {
-  const { alarm, chime } = players();
   try {
-    alarm.pause();
-    alarm.seekTo(0).catch(() => {});
-    chime.pause();
+    for (const p of tonePlayers.values()) {
+      p.pause();
+      p.seekTo(0).catch(() => {});
+    }
+    chimePlayer?.pause();
   } catch {
     // player may be released; nothing to stop
   }
@@ -79,6 +124,7 @@ function silence() {
  */
 export async function startRinging(alarm: GeoAlarm, opts: { preview?: boolean } = {}) {
   silence();
+  stopPreview();
   const settings = await loadSettings();
   useEngineStore.setState({
     ringing: { alarmId: alarm.id, startedAt: Date.now(), preview: !!opts.preview, silenced: false },
@@ -87,8 +133,7 @@ export async function startRinging(alarm: GeoAlarm, opts: { preview?: boolean } 
 
   activateKeepAwakeAsync(KEEP_AWAKE_TAG).catch(() => {});
 
-  const { alarm: loud, chime } = players();
-  const player = alarm.loud ? loud : chime;
+  const player = alarm.loud ? tonePlayer(resolveTone(alarm.tone, settings.tone).id) : chime();
   player.loop = alarm.loud;
   player.volume = Math.max(0, Math.min(1, settings.volume));
   try {

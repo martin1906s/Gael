@@ -38,7 +38,7 @@ export function Switch({ value, onValueChange, color, disabled, accessibilityLab
   const { colors } = useTheme();
   const haptics = useHaptics();
   const reduced = useReducedMotion();
-  const onColor = color ?? colors.success;
+  const onColor = color ?? colors.accent;
   const offColor = colors.fill;
 
   const progress = useSharedValue(value ? 1 : 0);

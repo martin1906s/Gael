@@ -1,3 +1,4 @@
+import type { ToneId } from '@/engine/tones';
 import type { AlarmIcon } from '@/theme/alarm-icons';
 import type { AlarmColor } from '@/theme/tokens';
 
@@ -25,6 +26,8 @@ export interface GeoAlarm {
   vibrate: boolean;
   /** Speak the alarm name aloud when it rings. */
   speak: boolean;
+  /** Alarm tone; undefined = use the global tone from settings. */
+  tone?: ToneId;
   note?: string;
   createdAt: number;
   lastTriggeredAt?: number;

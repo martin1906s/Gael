@@ -23,7 +23,9 @@ import { useEngineStore } from './status';
 import { loadSnoozes, saveSnoozes } from './storage';
 
 export { getPermissionState, requestPermissions } from './monitor';
-export { stopRinging } from './ringing';
+export { previewTone, stopPreview, stopRinging } from './ringing';
+export { DEFAULT_TONE, TONES, getTone, isToneId, resolveTone, toneChannelId } from './tones';
+export type { Tone, ToneId } from './tones';
 export { useEngineStatus } from './status';
 export type { EngineLocation, EngineMode, PermissionState } from './status';
 

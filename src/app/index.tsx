@@ -2,7 +2,11 @@ import { useKeepAwake } from 'expo-keep-awake';
 import { Redirect, router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated from 'react-native-reanimated';
+import Animated, {
+  Extrapolation,
+  interpolate,
+  useAnimatedStyle,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AlarmCard } from '@/components/alarm-card';
@@ -10,16 +14,25 @@ import { EmptyState } from '@/components/empty-state';
 import { FAB_HEIGHT, Fab } from '@/components/fab';
 import { HomeMap } from '@/components/home-map';
 import { RadarCard } from '@/components/radar-card';
-import { GlassHeader, LargeTitle, SCREEN_MARGIN, useLargeHeader } from '@/components/ui/glass-header';
+import { showModal } from '@/components/ui/action-modal';
+import { AppText } from '@/components/ui/app-text';
+import { GaelLogo } from '@/components/ui/brand-mark';
+import { GlassHeader, SCREEN_MARGIN, useLargeHeader } from '@/components/ui/glass-header';
 import { IconButton } from '@/components/ui/icon-button';
 import { useHaptics } from '@/components/ui/use-haptics';
 import { UndoToast } from '@/components/undo-toast';
-import { useEngineStatus } from '@/engine';
+import { previewAlarm, useEngineStatus } from '@/engine';
+import { formatDistance } from '@/lib/geo';
 import { useAlarms } from '@/store/alarms';
 import { useSettings } from '@/store/settings';
+import { BRAND, hairline, space } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
-import { space } from '@/theme/tokens';
 import type { GeoAlarm } from '@/types/alarm';
+
+const EMPTY_ART = {
+  light: require('../../assets/images/illustrations/empty.png'),
+  dark: require('../../assets/images/illustrations/empty-dark.png'),
+} as const;
 
 function KeepAwake() {
   useKeepAwake('avisame-home');
@@ -27,7 +40,7 @@ function KeepAwake() {
 }
 
 export default function HomeScreen() {
-  const { colors } = useTheme();
+  const { colors, dark } = useTheme();
   const insets = useSafeAreaInsets();
   const haptics = useHaptics();
   const { scrollY, onScroll, contentTop } = useLargeHeader();
@@ -46,6 +59,14 @@ export default function HomeScreen() {
     const t = setTimeout(() => setUndo(null), 4500);
     return () => clearTimeout(t);
   }, [undo]);
+
+  const brandHeroStyle = useAnimatedStyle(() => {
+    const y = scrollY.get();
+    return {
+      opacity: interpolate(y, [0, 44], [1, 0], Extrapolation.CLAMP),
+      transform: [{ scale: interpolate(y, [-120, 0], [1.06, 1], Extrapolation.CLAMP) }],
+    };
+  });
 
   if (!onboarded) return <Redirect href="/onboarding" />;
 
@@ -75,6 +96,59 @@ export default function HomeScreen() {
 
   const openCreate = () => router.push('/create');
 
+  const openQuickActions = (alarm: GeoAlarm) => {
+    haptics.medium();
+    const place = alarm.address?.split(',')[0]?.trim();
+    showModal({
+      layout: 'sheet',
+      icon: alarm.icon,
+      customColor: colors[alarm.color],
+      customSoft: colors[`${alarm.color}Soft`],
+      title: alarm.name,
+      description: [
+        place,
+        `${alarm.triggerOn === 'enter' ? 'Al llegar' : 'Al salir'} · ${formatDistance(alarm.radius)}`,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      actions: [
+        {
+          label: 'Editar destino',
+          icon: 'edit',
+          variant: 'row',
+          onPress: () => router.push({ pathname: '/create', params: { id: alarm.id } }),
+        },
+        {
+          label: alarm.enabled ? 'Pausar destino' : 'Activar destino',
+          icon: alarm.enabled ? 'pause' : 'bell',
+          variant: 'row',
+          onPress: () => toggle(alarm.id, !alarm.enabled),
+        },
+        {
+          label: 'Probar alarma',
+          icon: 'play',
+          variant: 'row',
+          onPress: () => {
+            previewAlarm(alarm.id).catch(() => {});
+          },
+        },
+        {
+          label: 'Eliminar destino',
+          icon: 'trash',
+          variant: 'destructive',
+          onPress: () => handleDelete(alarm),
+        },
+        { label: 'Cancelar', variant: 'cancel' },
+      ],
+    });
+  };
+
+  const statusLine = !hasAlarms
+    ? BRAND.slogan
+    : activeCount > 0
+      ? `${activeCount} ${activeCount === 1 ? 'destino activo' : 'destinos activos'} · ${BRAND.slogan}`
+      : 'Destinos en pausa';
+
   return (
     <View style={[styles.root, { backgroundColor: colors.paper }]}>
       {keepAwake && activeCount > 0 ? <KeepAwake /> : null}
@@ -83,43 +157,86 @@ export default function HomeScreen() {
         onScroll={onScroll}
         scrollEventThrottle={16}
         contentInsetAdjustmentBehavior="never"
-        contentContainerStyle={{ paddingTop: contentTop, paddingBottom: fabBottom + FAB_HEIGHT + space.xxl }}
+        contentContainerStyle={{
+          paddingTop: contentTop,
+          paddingBottom: fabBottom + FAB_HEIGHT + space.xxl,
+        }}
         showsVerticalScrollIndicator={false}>
-        <LargeTitle scrollY={scrollY} title="Avísame" />
+        {/* Brand header: Sculptural Isotipo Jewel + Gael wordmark + live status/slogan */}
+        <Animated.View style={[styles.brandHeader, brandHeroStyle]}>
+          <GaelLogo size="md" markVariant="badge" subtitle={statusLine} />
+        </Animated.View>
 
-        <View style={styles.content}>
-          <RadarCard alarms={alarms} />
+        <RadarCard alarms={alarms} />
 
-          {hasAlarms ? (
-            <>
-              <HomeMap alarms={alarms} location={location} onPress={openCreate} />
-              <View style={styles.list}>
-                {alarms.map((a, i) => (
-                  <AlarmCard
-                    key={a.id}
-                    alarm={a}
-                    index={i}
-                    location={location}
-                    onPress={() => router.push({ pathname: '/alarm/[id]', params: { id: a.id } })}
-                    onToggle={(enabled) => toggle(a.id, enabled)}
-                    onDelete={() => handleDelete(a)}
-                  />
-                ))}
-              </View>
-            </>
-          ) : (
-            <EmptyState icon="pin" title="Sin alarmas todavía" />
-          )}
-        </View>
+        {hasAlarms ? (
+          <>
+            {/* Edge-to-edge panoramic map stage — zero card frame */}
+            <HomeMap
+              alarms={alarms}
+              location={location}
+              onPressMap={openCreate}
+              onSelectAlarm={(a) =>
+                router.push({ pathname: '/alarm/[id]', params: { id: a.id } })
+              }
+            />
+
+            {/* Open editorial list header */}
+            <View style={styles.sectionHead}>
+              <AppText variant="overline" color={colors.inkMuted}>
+                DESTINOS
+              </AppText>
+            </View>
+            <View style={[styles.hairline, { backgroundColor: colors.line }]} />
+
+            {/* Card-free open rows with inset hairline dividers */}
+            <View>
+              {alarms.map((a, i) => (
+                <AlarmCard
+                  key={a.id}
+                  alarm={a}
+                  index={i}
+                  isLast={i === alarms.length - 1}
+                  location={location}
+                  onPress={() => router.push({ pathname: '/alarm/[id]', params: { id: a.id } })}
+                  onLongPress={() => openQuickActions(a)}
+                  onToggle={(enabled) => toggle(a.id, enabled)}
+                  onDelete={() => handleDelete(a)}
+                />
+              ))}
+            </View>
+            <View style={[styles.hairline, { backgroundColor: colors.line }]} />
+          </>
+        ) : (
+          <View style={styles.emptyWrap}>
+            <EmptyState
+              icon="pin"
+              illustration={dark ? EMPTY_ART.dark : EMPTY_ART.light}
+              title="Marca tu próximo destino"
+              body="Duerme, lee o desconecta. Gael te avisa justo antes de llegar."
+            />
+          </View>
+        )}
       </Animated.ScrollView>
 
       <GlassHeader
         scrollY={scrollY}
-        title="Avísame"
+        title={BRAND.name}
+        showBrandMark
         right={
           <>
-            <IconButton icon="history" accessibilityLabel="Historial" onPress={() => router.push('/history')} />
-            <IconButton icon="settings" accessibilityLabel="Ajustes" onPress={() => router.push('/settings')} />
+            <IconButton
+              icon="history"
+              variant="plain"
+              accessibilityLabel="Historial"
+              onPress={() => router.push('/history')}
+            />
+            <IconButton
+              icon="settings"
+              variant="plain"
+              accessibilityLabel="Ajustes"
+              onPress={() => router.push('/settings')}
+            />
           </>
         }
       />
@@ -129,7 +246,7 @@ export default function HomeScreen() {
       {undo ? (
         <UndoToast
           key={undo.alarm.id}
-          message={`«${undo.alarm.name}» eliminada`}
+          message={`«${undo.alarm.name}» eliminado`}
           onUndo={handleUndo}
           bottom={fabBottom + FAB_HEIGHT + space.md}
         />
@@ -140,6 +257,20 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  content: { paddingHorizontal: SCREEN_MARGIN, gap: space.xxl },
-  list: { gap: space.md },
+  brandHeader: {
+    paddingHorizontal: SCREEN_MARGIN,
+    paddingTop: space.xs,
+    paddingBottom: space.lg,
+    transformOrigin: 'left center',
+  },
+  sectionHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: SCREEN_MARGIN,
+    paddingTop: space.xl,
+    paddingBottom: space.sm,
+  },
+  hairline: { height: hairline },
+  emptyWrap: { paddingTop: space.xl },
 });

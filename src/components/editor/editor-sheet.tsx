@@ -1,3 +1,4 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   Keyboard,
@@ -25,7 +26,8 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { SHEET_MARGIN, useSheetColors } from './fields';
 import { haptic } from './haptics';
 import { useKeyboardHeight } from './use-keyboard-height';
-import { elevation, radius, space } from '@/theme/tokens';
+import { withAlpha } from '@/components/ringing/color';
+import { elevation, hairline, palette, space } from '@/theme/tokens';
 
 /** Space kept above the expanded sheet. */
 const TOP_GAP = 12;
@@ -152,7 +154,7 @@ export function EditorSheet({
   }));
 
   const scrimStyle = useAnimatedStyle(() => ({
-    opacity: progress.get() * 0.22,
+    opacity: progress.get() * (sc.dark ? 0.58 : 0.34),
   }));
 
   const fieldsStyle = useAnimatedStyle(() => ({
@@ -181,7 +183,7 @@ export function EditorSheet({
       />
       <Animated.View
         pointerEvents={expanded ? 'auto' : 'none'}
-        style={[StyleSheet.absoluteFill, { backgroundColor: '#000' }, scrimStyle]}>
+        style={[StyleSheet.absoluteFill, { backgroundColor: palette.ink }, scrimStyle]}>
         <Pressable
           style={StyleSheet.absoluteFill}
           accessibilityLabel="Contraer"
@@ -199,6 +201,7 @@ export function EditorSheet({
             height: sheetH + UNDER,
             bottom: -UNDER,
             backgroundColor: sc.sheet,
+            borderColor: sc.dark ? sc.separator : 'transparent',
           },
           elevation(3),
           sheetStyle,
@@ -253,6 +256,11 @@ export function EditorSheet({
           },
           footerStyle,
         ]}>
+        <LinearGradient
+          pointerEvents="none"
+          colors={[withAlpha(sc.sheet, 0), sc.sheet]}
+          style={styles.footerFade}
+        />
         {footer}
       </Animated.View>
     </>
@@ -264,15 +272,17 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 0,
     right: 0,
-    borderTopLeftRadius: radius.xl,
-    borderTopRightRadius: radius.xl,
+    borderTopLeftRadius: 30,
+    borderTopRightRadius: 30,
+    borderCurve: 'continuous',
+    borderWidth: hairline,
   },
   handleHit: {
     height: HANDLE_H,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  handle: { width: 36, height: 5, borderRadius: 3, opacity: 0.45 },
+  handle: { width: 36, height: 4, borderRadius: 2, opacity: 0.38 },
   fields: { flex: 1 },
   footer: {
     position: 'absolute',
@@ -281,5 +291,12 @@ const styles = StyleSheet.create({
     bottom: 0,
     paddingHorizontal: SHEET_MARGIN,
     paddingTop: space.sm,
+  },
+  footerFade: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: -22,
+    height: 22,
   },
 });

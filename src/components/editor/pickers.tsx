@@ -10,13 +10,11 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { haptic } from './haptics';
-import { useSheetColors } from './fields';
 import { Icon } from '@/components/ui/icon';
 import { alarmIconLabels, alarmIcons, type AlarmIcon } from '@/theme/alarm-icons';
 import {
   alarmColorLabels,
   alarmColors,
-  elevation,
   hairline,
   radius,
   space,
@@ -25,12 +23,11 @@ import {
 import { useTheme } from '@/theme/use-theme';
 
 const POP = {
-  duration: 380,
-  dampingRatio: 0.62,
+  duration: 340,
+  dampingRatio: 0.72,
   reduceMotion: ReduceMotion.System,
 } as const;
 
-/** "#RRGGBB" + alpha -> "rgba(...)". */
 function tintAlpha(hex: string, alpha: number): string {
   const h = hex.replace('#', '');
   if (h.length !== 6) return hex;
@@ -40,17 +37,16 @@ function tintAlpha(hex: string, alpha: number): string {
 
 /* ----------------------------------------------------------------- Icon */
 
-const TILE = 44;
-const MIN_GAP = 8;
+const TILE = 40;
+const MIN_GAP = 6;
 
 export interface IconPickerProps {
   value: AlarmIcon;
-  /** Resolved alarm color, used to tint the selected tile. */
   color: string;
   onChange: (icon: AlarmIcon) => void;
 }
 
-/** Grid of rounded-square tiles with place glyphs; evenly distributed columns. */
+/** Open grid of place glyphs: unselected glyphs breathe without boxes; selected gets a soft mineral pill. */
 export function IconPicker({ value, color, onChange }: IconPickerProps) {
   const [width, setWidth] = useState(0);
   const cols = width > 0 ? Math.max(1, Math.floor((width + MIN_GAP) / (TILE + MIN_GAP))) : 0;
@@ -65,7 +61,7 @@ export function IconPicker({ value, color, onChange }: IconPickerProps) {
       {cols > 0
         ? alarmIcons.map((ic) => (
             <View key={ic} style={[styles.cell, { width: cell }]}>
-              <IconTile
+              <PickerIconTile
                 icon={ic}
                 color={color}
                 selected={ic === value}
@@ -82,7 +78,7 @@ export function IconPicker({ value, color, onChange }: IconPickerProps) {
   );
 }
 
-function IconTile({
+function PickerIconTile({
   icon,
   color,
   selected,
@@ -95,10 +91,10 @@ function IconTile({
 }) {
   const { colors, dark } = useTheme();
   const scale = useSharedValue(1);
-  const softBg = tintAlpha(color, dark ? 0.24 : 0.14);
+  const softBg = tintAlpha(color, dark ? 0.22 : 0.12);
 
   useEffect(() => {
-    if (selected) scale.set(withSequence(withTiming(0.9, { duration: 90 }), withSpring(1, POP)));
+    if (selected) scale.set(withSequence(withTiming(0.92, { duration: 80 }), withSpring(1, POP)));
   }, [selected, scale]);
 
   const style = useAnimatedStyle(() => ({
@@ -108,24 +104,29 @@ function IconTile({
   return (
     <Pressable
       onPress={onPress}
-      onPressIn={() => scale.set(withTiming(0.94, { duration: 100 }))}
+      onPressIn={() => scale.set(withTiming(0.93, { duration: 90 }))}
       onPressOut={() => {
         if (!selected) scale.set(withSpring(1, POP));
       }}
       accessibilityRole="radio"
       accessibilityLabel={alarmIconLabels[icon]}
       accessibilityState={{ selected }}
-      hitSlop={2}>
+      hitSlop={4}>
       <Animated.View
         style={[
           styles.tile,
           {
-            backgroundColor: selected ? softBg : colors.fill,
-            borderColor: selected ? tintAlpha(color, 0.45) : 'transparent',
+            backgroundColor: selected ? softBg : 'transparent',
+            borderColor: selected ? tintAlpha(color, 0.35) : 'transparent',
           },
           style,
         ]}>
-        <Icon name={icon} size={21} color={selected ? color : colors.inkSoft} strokeWidth={2} />
+        <Icon
+          name={icon}
+          size={20}
+          color={selected ? color : colors.inkSoft}
+          strokeWidth={selected ? 2.1 : 1.85}
+        />
       </Animated.View>
     </Pressable>
   );
@@ -133,9 +134,9 @@ function IconTile({
 
 /* ----------------------------------------------------------------- Color */
 
-const DOT = 28;
+const DOT = 24;
 const RING_GAP = 3;
-const RING_W = 2;
+const RING_W = 1.75;
 const RING = DOT + (RING_GAP + RING_W) * 2;
 
 export interface ColorPickerProps {
@@ -143,10 +144,10 @@ export interface ColorPickerProps {
   onChange: (c: AlarmColor) => void;
 }
 
-/** Row of color swatches; selected gets an offset ring like iOS Reminders. */
+/** Restrained row of 6 mineral pin swatches. */
 export function ColorPicker({ value, onChange }: ColorPickerProps) {
   return (
-    <View style={styles.colorRow} accessibilityRole="radiogroup" accessibilityLabel="Color">
+    <View style={styles.colorRow} accessibilityRole="radiogroup" accessibilityLabel="Tono del pin">
       {alarmColors.map((c) => (
         <ColorDot
           key={c}
@@ -176,12 +177,12 @@ function ColorDot({
   const ring = useSharedValue(selected ? 1 : 0);
 
   useEffect(() => {
-    ring.set(withSpring(selected ? 1 : 0, { duration: 300, dampingRatio: 0.85 }));
+    ring.set(withSpring(selected ? 1 : 0, { duration: 280, dampingRatio: 0.88 }));
   }, [selected, ring]);
 
   const ringStyle = useAnimatedStyle(() => ({
     opacity: ring.get(),
-    transform: [{ scale: 0.86 + ring.get() * 0.14 }],
+    transform: [{ scale: 0.88 + ring.get() * 0.12 }],
   }));
 
   return (
@@ -197,40 +198,32 @@ function ColorDot({
   );
 }
 
-/** Wraps a picker in an inset card with comfortable padding. */
+/** Open hairline container for pickers — zero card box or shadow. */
 export function PickerCard({ children }: { children: ReactNode }) {
-  const sc = useSheetColors();
+  const { colors } = useTheme();
   return (
     <View
-      style={[
-        styles.card,
-        {
-          backgroundColor: sc.row,
-          borderColor: sc.cardEdge,
-          borderWidth: sc.dark ? hairline : 0,
-        },
-        sc.dark ? null : elevation(1),
-      ]}>
+      style={[styles.openGroup, { borderTopColor: colors.line, borderBottomColor: colors.line }]}>
       {children}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: space.md },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: space.sm },
   cell: { alignItems: 'center' },
   tile: {
     width: TILE,
     height: TILE,
-    borderRadius: radius.md - 2,
-    borderWidth: 1.5,
+    borderRadius: radius.sm + 1,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  colorRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  colorRow: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 2 },
   dotWrap: {
     width: 44,
-    height: 44,
+    height: 40,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -242,5 +235,9 @@ const styles = StyleSheet.create({
     borderWidth: RING_W,
   },
   dot: { width: DOT, height: DOT, borderRadius: DOT / 2 },
-  card: { borderRadius: radius.lg, padding: space.lg },
+  openGroup: {
+    paddingVertical: space.md,
+    borderTopWidth: hairline,
+    borderBottomWidth: hairline,
+  },
 });

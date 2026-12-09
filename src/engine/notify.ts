@@ -1,5 +1,6 @@
 /** Local notifications: handler, Android channel and the alarm notification itself. */
 import * as Notifications from 'expo-notifications';
+import { AndroidImportance, AndroidNotificationVisibility } from 'expo-notifications';
 import { Platform } from 'react-native';
 
 import { isExpoGo } from '@/lib/env';
@@ -7,9 +8,11 @@ import { palette } from '@/theme/tokens';
 import type { GeoAlarm } from '@/types/alarm';
 
 import { ALARM_CHANNEL_ID, notificationId } from './constants';
+import { loadSettings } from './storage';
+import { TONES, resolveTone, toneChannelId, type Tone } from './tones';
 
 /** Custom sounds are bundled only in dev/production builds. */
-const SOUND = isExpoGo ? 'default' : 'alarm.wav';
+const soundFor = (tone: Tone) => (isExpoGo ? 'default' : tone.filename);
 
 export interface AlarmNotificationData extends Record<string, unknown> {
   alarmId: string;
@@ -46,19 +49,43 @@ export function setNotificationHandler(onSnoozeReminder: (alarmId: string) => vo
   });
 }
 
+const channelBase = {
+  description: 'Suena cuando llegas (o sales) de un lugar marcado.',
+  importance: AndroidImportance.MAX,
+  bypassDnd: true,
+  enableVibrate: true,
+  vibrationPattern: [0, 700, 500, 700, 500, 700],
+  lockscreenVisibility: AndroidNotificationVisibility.PUBLIC,
+  lightColor: palette.coral,
+} satisfies Omit<Notifications.NotificationChannelInput, 'name'>;
+
+/**
+ * Android channel sounds are immutable once a channel exists, so every tone
+ * gets its own channel (`alarm_<id>`). The legacy `alarm` channel is kept for
+ * notifications already scheduled on it.
+ */
 export async function ensureAlarmChannel() {
   if (Platform.OS !== 'android') return;
   await Notifications.setNotificationChannelAsync(ALARM_CHANNEL_ID, {
+    ...channelBase,
     name: 'Alarmas de llegada',
-    description: 'Suena cuando llegas (o sales) de un lugar marcado.',
-    importance: Notifications.AndroidImportance.MAX,
-    bypassDnd: true,
-    enableVibrate: true,
-    vibrationPattern: [0, 700, 500, 700, 500, 700],
-    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
-    lightColor: palette.coral,
     sound: isExpoGo ? 'default' : 'alarm.wav',
   });
+  await Promise.all(
+    TONES.map((tone) =>
+      Notifications.setNotificationChannelAsync(toneChannelId(tone.id), {
+        ...channelBase,
+        name: `Alarma · ${tone.name}`,
+        sound: soundFor(tone),
+      }),
+    ),
+  );
+}
+
+/** Tone the alarm rings with (its own, or the global setting). */
+async function toneOf(alarm: GeoAlarm): Promise<Tone> {
+  const settings = await loadSettings();
+  return resolveTone(alarm.tone, settings.tone);
 }
 
 function bodyFor(alarm: GeoAlarm) {
@@ -72,11 +99,15 @@ export const alarmTitle = (alarm: GeoAlarm) =>
     ? `Saliste de ${alarm.name}`
     : `Llegaste a ${alarm.name}`;
 
-const baseContent = (alarm: GeoAlarm, data: AlarmNotificationData): Notifications.NotificationContentInput => ({
+const baseContent = (
+  alarm: GeoAlarm,
+  tone: Tone,
+  data: AlarmNotificationData,
+): Notifications.NotificationContentInput => ({
   title: alarmTitle(alarm),
   body: bodyFor(alarm),
   data,
-  sound: SOUND,
+  sound: soundFor(tone),
   priority: Notifications.AndroidNotificationPriority.MAX,
   vibrate: alarm.vibrate ? [0, 700, 500, 700] : undefined,
   color: palette[alarm.color],
@@ -86,10 +117,11 @@ const baseContent = (alarm: GeoAlarm, data: AlarmNotificationData): Notification
 
 /** Show the alarm notification right now. */
 export async function presentAlarmNotification(alarm: GeoAlarm, inApp: boolean) {
+  const tone = await toneOf(alarm);
   await Notifications.scheduleNotificationAsync({
     identifier: notificationId(alarm.id),
-    content: baseContent(alarm, { alarmId: alarm.id, kind: 'alarm', firedAt: Date.now(), inApp }),
-    trigger: Platform.OS === 'android' ? { channelId: ALARM_CHANNEL_ID } : null,
+    content: baseContent(alarm, tone, { alarmId: alarm.id, kind: 'alarm', firedAt: Date.now(), inApp }),
+    trigger: Platform.OS === 'android' ? { channelId: toneChannelId(tone.id) } : null,
   });
 }
 
@@ -100,10 +132,11 @@ export async function presentAlarmNotification(alarm: GeoAlarm, inApp: boolean) 
  */
 export async function scheduleSnoozeReminder(alarm: GeoAlarm, minutes: number) {
   const seconds = Math.max(1, Math.round(minutes * 60));
+  const tone = await toneOf(alarm);
   await Notifications.scheduleNotificationAsync({
     identifier: notificationId(alarm.id),
     content: {
-      ...baseContent(alarm, {
+      ...baseContent(alarm, tone, {
         alarmId: alarm.id,
         kind: 'snooze',
         firedAt: Date.now() + seconds * 1000,
@@ -116,7 +149,7 @@ export async function scheduleSnoozeReminder(alarm: GeoAlarm, minutes: number) {
       type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
       seconds,
       repeats: false,
-      ...(Platform.OS === 'android' ? { channelId: ALARM_CHANNEL_ID } : {}),
+      ...(Platform.OS === 'android' ? { channelId: toneChannelId(tone.id) } : {}),
     },
   });
 }

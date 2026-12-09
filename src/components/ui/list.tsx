@@ -3,15 +3,14 @@ import { ActivityIndicator, Pressable, StyleSheet, View, type StyleProp, type Vi
 
 import { AppText } from './app-text';
 import { Icon, type IconName } from './icon';
-import { IconTile } from './icon-tile';
 import type { AlarmColor } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
-import { hairline, radius, space } from '@/theme/tokens';
+import { hairline, space } from '@/theme/tokens';
 
-const ROW_PAD = 16;
-const TILE = 32;
-/** Separator inset that aligns with the title when rows have an icon tile. */
-export const LIST_INSET_ICON = ROW_PAD + TILE + 14;
+const ICON_COL = 24;
+const GAP = 12;
+/** Separator inset that aligns with the title when rows have a leading icon. */
+export const LIST_INSET_ICON = ICON_COL + GAP;
 
 export interface ListSectionProps {
   /** Small uppercase header above the group. */
@@ -19,42 +18,48 @@ export interface ListSectionProps {
   /** Explanatory footnote under the group. */
   footer?: ReactNode;
   children: ReactNode;
-  /** Separator left inset (default aligns with titles of rows with icons; pass 16 for rows without). */
+  /** Separator left inset (default aligns with titles of rows with icons; pass 0 for full width). */
   inset?: number;
   style?: StyleProp<ViewStyle>;
 }
 
-/** iOS inset grouped section: rounded card with hairline separators between rows. */
+/**
+ * Open architectural section (no boxed card wrapper):
+ * sits directly on the canvas with clean top, bottom, and inset hairline dividers.
+ */
 export function ListSection({ header, footer, children, inset = LIST_INSET_ICON, style }: ListSectionProps) {
-  const { colors, dark } = useTheme();
+  const { colors } = useTheme();
   const rows = Children.toArray(children).filter(isValidElement);
   return (
     <View style={[styles.section, style]}>
       {header ? (
-        <AppText variant="overline" color={colors.inkMuted} style={styles.header}>
+        <AppText variant="overline" color={colors.inkMuted}>
           {header.toUpperCase()}
         </AppText>
       ) : null}
       <View
         style={[
           styles.group,
-          { backgroundColor: colors.card },
-          dark && { borderWidth: hairline, borderColor: colors.line },
+          { borderTopColor: colors.line, borderBottomColor: colors.line },
         ]}>
         {rows.map((row, i) => (
           <View key={row.key ?? i}>
-            {i > 0 ? <View style={[styles.separator, { marginLeft: inset, backgroundColor: colors.line }]} /> : null}
+            {i > 0 ? (
+              <View
+                style={[styles.separator, { marginLeft: inset, backgroundColor: colors.line }]}
+              />
+            ) : null}
             {row}
           </View>
         ))}
       </View>
       {footer ? (
         typeof footer === 'string' ? (
-          <AppText variant="caption" color={colors.inkMuted} style={styles.footer}>
+          <AppText variant="caption" color={colors.inkMuted}>
             {footer}
           </AppText>
         ) : (
-          <View style={styles.footer}>{footer}</View>
+          <View>{footer}</View>
         )
       ) : null}
     </View>
@@ -64,11 +69,11 @@ export function ListSection({ header, footer, children, inset = LIST_INSET_ICON,
 export interface ListRowProps {
   title: string;
   subtitle?: string;
-  /** Icon shown in a soft rounded tile. */
+  /** Clean monochrome glyph (no cartoon colored square). */
   icon?: IconName;
-  /** Tile tone: an alarm color key or 'accent' (default). Glyph uses the color, tile its soft variant. */
+  /** Kept for compatibility; monochrome by default unless destructive. */
   iconTone?: AlarmColor | 'accent' | 'neutral';
-  /** Secondary value on the right (inkSoft). */
+  /** Secondary value on the right (inkMuted). */
   value?: string;
   /** Custom trailing accessory (switch, badge…). */
   trailing?: ReactNode;
@@ -77,7 +82,7 @@ export interface ListRowProps {
   chevron?: boolean;
   /** Small external-link glyph instead of the chevron. */
   external?: boolean;
-  /** Title color for action rows (e.g. accent). */
+  /** Title color for action rows. */
   tint?: string;
   destructive?: boolean;
   loading?: boolean;
@@ -87,12 +92,12 @@ export interface ListRowProps {
   accessibilityLabel?: string;
 }
 
-/** A single row of an inset grouped list. Pressed rows highlight (no scale), like iOS. */
+/** Open architectural list row: crisp monochrome icon, clear hierarchy, subtle press highlight. */
 export function ListRow({
   title,
   subtitle,
   icon,
-  iconTone = 'accent',
+  iconTone = 'neutral',
   value,
   trailing,
   onPress,
@@ -108,17 +113,21 @@ export function ListRow({
   const { colors, dark } = useTheme();
   const showChevron = chevron ?? (!!onPress && !trailing && !external);
   const titleColor = destructive ? colors.danger : (tint ?? colors.ink);
-  const tone = destructive
-    ? { fg: colors.danger, bg: colors.coralSoft }
+  const glyphColor = destructive
+    ? colors.danger
     : iconTone === 'accent'
-      ? { fg: colors.accent, bg: colors.accentSoft }
+      ? colors.accent
       : iconTone === 'neutral'
-        ? { fg: colors.inkSoft, bg: colors.fill }
-        : { fg: colors[iconTone], bg: colors[`${iconTone}Soft`] };
+        ? colors.inkSoft
+        : colors[iconTone];
 
   const head = (
     <View style={styles.head}>
-      {icon ? <IconTile icon={icon} color={tone.fg} background={tone.bg} size={TILE} iconSize={18} /> : null}
+      {icon ? (
+        <View style={styles.iconCol}>
+          <Icon name={icon} size={19} color={glyphColor} strokeWidth={1.95} />
+        </View>
+      ) : null}
       <View style={styles.text}>
         <AppText variant="body" color={titleColor} numberOfLines={1}>
           {title}
@@ -130,18 +139,18 @@ export function ListRow({
         ) : null}
       </View>
       {value ? (
-        <AppText variant="body" color={colors.inkMuted} numberOfLines={1} style={styles.value}>
+        <AppText variant="callout" tabular color={colors.inkMuted} numberOfLines={1} style={styles.value}>
           {value}
         </AppText>
       ) : null}
       {loading ? <ActivityIndicator size="small" color={colors.inkMuted} /> : trailing}
-      {showChevron ? <Icon name="forward" size={18} color={colors.inkMuted} strokeWidth={2.2} /> : null}
-      {external ? <Icon name="arrowUpRight" size={18} color={colors.inkMuted} strokeWidth={2.2} /> : null}
+      {showChevron ? <Icon name="forward" size={17} color={colors.inkMuted} strokeWidth={2} /> : null}
+      {external ? <Icon name="arrowUpRight" size={17} color={colors.inkMuted} strokeWidth={2} /> : null}
     </View>
   );
 
   return (
-    <View style={styles.row}>
+    <View>
       {onPress ? (
         <Pressable
           onPress={onPress}
@@ -151,7 +160,9 @@ export function ListRow({
           accessibilityHint={subtitle}
           style={({ pressed }) => [
             styles.pressable,
-            pressed && { backgroundColor: dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)' },
+            pressed && {
+              backgroundColor: dark ? 'rgba(255,255,255,0.05)' : 'rgba(9,9,13,0.035)',
+            },
             disabled && { opacity: 0.4 },
           ]}>
           {head}
@@ -161,21 +172,26 @@ export function ListRow({
           {head}
         </View>
       )}
-      {children ? <View style={styles.extra}>{children}</View> : null}
+      {children ? (
+        <View style={[styles.extra, icon ? { paddingLeft: LIST_INSET_ICON } : null]}>
+          {children}
+        </View>
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   section: { gap: space.sm },
-  header: { paddingHorizontal: ROW_PAD },
-  group: { borderRadius: radius.lg, borderCurve: 'continuous', overflow: 'hidden' },
+  group: {
+    borderTopWidth: hairline,
+    borderBottomWidth: hairline,
+  },
   separator: { height: hairline },
-  footer: { paddingHorizontal: ROW_PAD },
-  row: {},
-  pressable: { paddingHorizontal: ROW_PAD, minHeight: 52, justifyContent: 'center' },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 11 },
+  pressable: { minHeight: 50, justifyContent: 'center' },
+  head: { flexDirection: 'row', alignItems: 'center', gap: GAP, paddingVertical: 11 },
+  iconCol: { width: ICON_COL, alignItems: 'center', justifyContent: 'center' },
   text: { flex: 1, gap: 2 },
   value: { flexShrink: 0, maxWidth: '50%' },
-  extra: { paddingHorizontal: ROW_PAD, paddingBottom: 14 },
+  extra: { paddingBottom: 14 },
 });

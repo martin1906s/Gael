@@ -6,7 +6,9 @@ import { InsetGroup, Row, RowIcon, Section, TextField } from './fields';
 import { SwitchRow } from './ios-switch';
 import { ColorPicker, IconPicker, PickerCard } from './pickers';
 import { Segmented } from './segmented';
+import { AppText } from '@/components/ui/app-text';
 import { Icon } from '@/components/ui/icon';
+import type { ToneId } from '@/engine/tones';
 import type { AlarmIcon } from '@/theme/alarm-icons';
 import { hairline, space, type AlarmColor } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
@@ -22,18 +24,22 @@ export interface AlarmDraft {
   vibrate: boolean;
   speak: boolean;
   oneShot: boolean;
+  /** undefined = global tone from Ajustes. */
+  tone?: ToneId;
   note: string;
 }
 
 export interface AlarmFormProps {
   draft: AlarmDraft;
   onChange: (patch: Partial<AlarmDraft>) => void;
-  /** Placeholder for the name, from reverse geocoding. */
   nameSuggestion: string;
   nameRef?: Ref<TextInputInstance>;
-  /** Edit mode only. */
   onPreview?: () => void;
   onDelete?: () => void;
+  /** Label for the current tone ("Predeterminado" or a tone name). */
+  toneLabel?: string;
+  /** Opens the Sonidos picker for this alarm. */
+  onPickTone?: () => void;
 }
 
 const TRIGGER_OPTIONS = [
@@ -41,13 +47,21 @@ const TRIGGER_OPTIONS = [
   { value: 'exit', label: 'Al salir' },
 ] as const;
 
-/** Staggered entrance, 40 ms apart, critically damped. */
-const enter = (i: number) =>
-  FadeInDown.delay(40 + i * 40)
-    .duration(280)
+/** Rows revealed by "Más opciones": quick cross-fade, 30 ms apart. */
+const reveal = (i: number) =>
+  FadeIn.duration(180)
+    .delay(i * 30)
     .reduceMotion(ReduceMotion.System);
 
-/** Every alarm field for the expanded sheet, as iOS inset grouped sections. */
+const enter = (i: number) =>
+  FadeInDown.delay(30 + i * 30)
+    .duration(240)
+    .reduceMotion(ReduceMotion.System);
+
+/**
+ * Destination form on the open sheet canvas (no nested cards): name and trigger,
+ * symbol and tone, then everything advanced collapsed under "Más opciones".
+ */
 export function AlarmForm({
   draft,
   onChange,
@@ -55,18 +69,22 @@ export function AlarmForm({
   nameRef,
   onPreview,
   onDelete,
+  toneLabel,
+  onPickTone,
 }: AlarmFormProps) {
   const { colors } = useTheme();
   const tint = colors[draft.color];
-  // Open by default when an advanced option is already in use (edit mode).
+  // Open by default only when an advanced option already differs from the defaults.
   const [more, setMore] = useState(
-    () => !draft.loud || !draft.vibrate || draft.speak || draft.oneShot || draft.note.length > 0,
+    () =>
+      !draft.loud || !draft.vibrate || draft.speak || draft.oneShot || draft.note.trim().length > 0,
   );
 
   return (
     <View>
+      {/* 1. Name & Trigger mode */}
       <Animated.View entering={enter(0)}>
-        <Section title="Nombre">
+        <Section title="Destino">
           <InsetGroup>
             <TextField
               ref={nameRef}
@@ -75,14 +93,27 @@ export function AlarmForm({
               placeholder={nameSuggestion}
               returnKeyType="done"
               maxLength={40}
-              accessibilityLabel="Nombre de la alarma"
+              accessibilityLabel="Nombre del destino"
+            />
+            <Row
+              title="Avisar"
+              trailing={
+                <View style={styles.inlineSegmented}>
+                  <Segmented
+                    options={TRIGGER_OPTIONS}
+                    value={draft.triggerOn}
+                    onChange={(triggerOn) => onChange({ triggerOn })}
+                  />
+                </View>
+              }
             />
           </InsetGroup>
         </Section>
       </Animated.View>
 
+      {/* 2. Symbol & Mineral tone */}
       <Animated.View entering={enter(1)}>
-        <Section title="Apariencia">
+        <Section title="Símbolo y tono">
           <PickerCard>
             <IconPicker value={draft.icon} color={tint} onChange={(icon) => onChange({ icon })} />
             <View style={[styles.divider, { backgroundColor: colors.line }]} />
@@ -91,64 +122,72 @@ export function AlarmForm({
         </Section>
       </Animated.View>
 
+      {/* 3. Advanced options, collapsed (DESIGN: progressive disclosure) */}
       <Animated.View entering={enter(2)}>
-        <Section title="Avisarme">
-          <Segmented
-            options={TRIGGER_OPTIONS}
-            value={draft.triggerOn}
-            onChange={(triggerOn) => onChange({ triggerOn })}
-          />
-        </Section>
-      </Animated.View>
-
-      <Animated.View entering={enter(3)}>
         <Section>
-          <InsetGroup inset={64}>
+          <InsetGroup inset={36}>
             <Row
               title="Más opciones"
               onPress={() => setMore((m) => !m)}
               accessibilityLabel={more ? 'Ocultar más opciones' : 'Mostrar más opciones'}
               trailing={
                 <View style={more ? styles.chevronOpen : undefined}>
-                  <Icon name="down" size={20} color={colors.inkMuted} />
+                  <Icon name="down" size={18} color={colors.inkMuted} strokeWidth={2} />
                 </View>
               }
             />
             {more ? (
-              <Animated.View entering={FadeIn.duration(200).reduceMotion(ReduceMotion.System)}>
+              <Animated.View entering={reveal(0)}>
                 <SwitchRow
                   leading={<RowIcon name="volume" />}
-                  label="Alarma fuerte"
+                  label="Alarma sonora"
                   value={draft.loud}
                   onValueChange={(loud: boolean) => onChange({ loud })}
                 />
               </Animated.View>
             ) : null}
+            {more && draft.loud && onPickTone ? (
+              <Animated.View entering={reveal(1)}>
+                <Row
+                  leading={<RowIcon name="bell" />}
+                  title="Sonido"
+                  onPress={onPickTone}
+                  accessibilityLabel={toneLabel ? `Sonido, ${toneLabel}` : 'Sonido'}
+                  trailing={
+                    <View style={styles.valueRow}>
+                      {toneLabel ? (
+                        <AppText variant="callout" color={colors.inkMuted} numberOfLines={1}>
+                          {toneLabel}
+                        </AppText>
+                      ) : null}
+                      <Icon name="forward" size={18} color={colors.inkMuted} strokeWidth={2} />
+                    </View>
+                  }
+                />
+              </Animated.View>
+            ) : null}
             {more ? (
-              <Animated.View
-                entering={FadeIn.duration(200).delay(30).reduceMotion(ReduceMotion.System)}>
+              <Animated.View entering={reveal(2)}>
                 <SwitchRow
                   leading={<RowIcon name="vibration" />}
-                  label="Vibrar"
+                  label="Vibración"
                   value={draft.vibrate}
                   onValueChange={(vibrate: boolean) => onChange({ vibrate })}
                 />
               </Animated.View>
             ) : null}
             {more ? (
-              <Animated.View
-                entering={FadeIn.duration(200).delay(60).reduceMotion(ReduceMotion.System)}>
+              <Animated.View entering={reveal(3)}>
                 <SwitchRow
                   leading={<RowIcon name="voice" />}
-                  label="Decir en voz alta"
+                  label="Anunciar con voz"
                   value={draft.speak}
                   onValueChange={(speak: boolean) => onChange({ speak })}
                 />
               </Animated.View>
             ) : null}
             {more ? (
-              <Animated.View
-                entering={FadeIn.duration(200).delay(90).reduceMotion(ReduceMotion.System)}>
+              <Animated.View entering={reveal(4)}>
                 <SwitchRow
                   leading={<RowIcon name="repeat" />}
                   label="Solo una vez"
@@ -158,40 +197,44 @@ export function AlarmForm({
               </Animated.View>
             ) : null}
             {more ? (
-              <Animated.View
-                entering={FadeIn.duration(200).delay(120).reduceMotion(ReduceMotion.System)}>
-                <TextField
-                  value={draft.note}
-                  onChangeText={(note: string) => onChange({ note })}
-                  placeholder="Nota"
-                  multiline
-                  maxLength={200}
-                  accessibilityLabel="Nota"
-                />
+              <Animated.View entering={reveal(5)} style={styles.noteRow}>
+                <View style={styles.noteIcon}>
+                  <RowIcon name="edit" />
+                </View>
+                <View style={styles.noteField}>
+                  <TextField
+                    value={draft.note}
+                    onChangeText={(note: string) => onChange({ note })}
+                    placeholder="Nota al llegar"
+                    multiline
+                    maxLength={200}
+                    accessibilityLabel="Nota al llegar"
+                  />
+                </View>
               </Animated.View>
             ) : null}
           </InsetGroup>
         </Section>
       </Animated.View>
 
+      {/* 5. Edit-mode actions */}
       {onPreview || onDelete ? (
-        <Animated.View entering={enter(4)}>
+        <Animated.View entering={enter(3)}>
           <Section>
             <InsetGroup>
               {onPreview ? (
                 <Row
                   title="Probar alarma"
-                  tint={colors.accent}
                   onPress={onPreview}
-                  trailing={<Icon name="play" size={20} color={colors.accent} />}
+                  trailing={<Icon name="play" size={18} color={colors.inkSoft} />}
                 />
               ) : null}
               {onDelete ? (
                 <Row
-                  title="Eliminar alarma"
+                  title="Eliminar destino"
                   tint={colors.danger}
                   onPress={onDelete}
-                  trailing={<Icon name="trash" size={20} color={colors.danger} />}
+                  trailing={<Icon name="trash" size={18} color={colors.danger} />}
                 />
               ) : null}
             </InsetGroup>
@@ -203,6 +246,11 @@ export function AlarmForm({
 }
 
 const styles = StyleSheet.create({
-  divider: { height: hairline, marginVertical: space.lg },
+  inlineSegmented: { width: 176 },
+  valueRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs, maxWidth: '55%' },
+  divider: { height: hairline, marginVertical: space.md },
   chevronOpen: { transform: [{ rotate: '180deg' }] },
+  noteRow: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
+  noteIcon: { paddingTop: space.md },
+  noteField: { flex: 1 },
 });

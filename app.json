@@ -1,15 +1,15 @@
 {
   "expo": {
-    "name": "Avísame",
-    "slug": "avisame",
+    "name": "Gael",
+    "slug": "gael",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "avisame",
+    "scheme": "gael",
     "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/images/icon.png",
-      "bundleIdentifier": "com.avisame.app",
+      "bundleIdentifier": "com.martinsimbana.gael",
       "supportsTablet": false,
       "infoPlist": {
         "UIBackgroundModes": [
@@ -20,9 +20,9 @@
       }
     },
     "android": {
-      "package": "com.avisame.app",
+      "package": "com.martinsimbana.gael",
       "adaptiveIcon": {
-        "backgroundColor": "#2F6BFF",
+        "backgroundColor": "#0B101D",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -31,12 +31,18 @@
         "ACCESS_COARSE_LOCATION",
         "ACCESS_FINE_LOCATION",
         "ACCESS_BACKGROUND_LOCATION",
+        "RECEIVE_BOOT_COMPLETED",
         "FOREGROUND_SERVICE",
         "FOREGROUND_SERVICE_LOCATION",
+        "FOREGROUND_SERVICE_MEDIA_PLAYBACK",
         "POST_NOTIFICATIONS",
+        "MODIFY_AUDIO_SETTINGS",
         "VIBRATE",
         "WAKE_LOCK",
         "USE_FULL_SCREEN_INTENT"
+      ],
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO"
       ],
       "predictiveBackGestureEnabled": false
     },
@@ -49,12 +55,12 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#F4F4F7",
+          "backgroundColor": "#0B101D",
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 120,
+          "imageWidth": 128,
           "resizeMode": "contain",
           "dark": {
-            "backgroundColor": "#000000",
+            "backgroundColor": "#0B101D",
             "image": "./assets/images/splash-icon.png"
           }
         }
@@ -62,8 +68,8 @@
       [
         "expo-location",
         {
-          "locationAlwaysAndWhenInUsePermission": "Avísame usa tu ubicación, incluso en segundo plano, para hacer sonar la alarma cuando llegues a los lugares que marcaste.",
-          "locationWhenInUsePermission": "Avísame usa tu ubicación para saber cuándo llegas a los lugares que marcaste.",
+          "locationAlwaysAndWhenInUsePermission": "Gael usa tu ubicación, incluso en segundo plano, para despertarte cuando llegues a tu destino.",
+          "locationWhenInUsePermission": "Gael usa tu ubicación para avisarte en el momento exacto en que llegas.",
           "isIosBackgroundLocationEnabled": true,
           "isAndroidBackgroundLocationEnabled": true,
           "isAndroidForegroundServiceEnabled": true
@@ -72,16 +78,27 @@
       [
         "expo-notifications",
         {
-          "color": "#5B8CFF",
+          "color": "#1E4FD8",
           "sounds": [
-            "./assets/sounds/alarm.wav"
+            "./assets/sounds/alarm.wav",
+            "./assets/sounds/chime.wav",
+            "./assets/sounds/tone_amanecer.wav",
+            "./assets/sounds/tone_cristal.wav",
+            "./assets/sounds/tone_faro.wav",
+            "./assets/sounds/tone_brisa.wav",
+            "./assets/sounds/tone_orbita.wav",
+            "./assets/sounds/tone_pulso.wav",
+            "./assets/sounds/tone_horizonte.wav",
+            "./assets/sounds/tone_latido.wav"
           ]
         }
       ],
       [
         "expo-audio",
         {
-          "enableBackgroundPlayback": true
+          "enableBackgroundPlayback": true,
+          "recordAudioAndroid": false,
+          "microphonePermission": false
         }
       ],
       "expo-font",
@@ -91,6 +108,17 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
-    }
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "dbf15a0a-efeb-4a8f-a5ad-8d4de14ad3f8"
+      }
+    },
+    "owner": "martin1906s"
   }
 }
