@@ -11,11 +11,13 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Appearance, Platform, StyleSheet } from 'react-native';
+import { Alert, Appearance, Platform, StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { AppErrorScreen } from '@/components/app-error';
 import { LaunchIntro, configureLaunchSplash } from '@/components/launch/launch-intro';
+import { takeLastCrash } from '@/lib/crash-report';
 import { ModalHost } from '@/components/ui/action-modal';
 import { initEngine } from '@/engine';
 import { useAlarms } from '@/store/alarms';
@@ -24,6 +26,9 @@ import { useTheme } from '@/theme/use-theme';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 configureLaunchSplash();
+
+/** Render errors anywhere in the app land here instead of closing the app. */
+export const ErrorBoundary = AppErrorScreen;
 
 const subscribeHydration = (cb: () => void) => useSettings.persist.onFinishHydration(cb);
 const getHydrated = () => useSettings.persist.hasHydrated();
@@ -52,6 +57,12 @@ export default function RootLayout() {
     if (engineStarted.current) return;
     engineStarted.current = true;
     initEngine().catch((e) => console.warn('[avisame] initEngine failed', e));
+    // If the previous run crashed, say what happened (once) instead of failing silently.
+    takeLastCrash().then((crash) => {
+      if (crash?.fatal) {
+        Alert.alert('La app se cerró la última vez', crash.message.slice(0, 300));
+      }
+    });
   }, [ready]);
 
   useEffect(() => {

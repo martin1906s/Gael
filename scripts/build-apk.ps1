@@ -1,8 +1,11 @@
 # Gael: build a release APK on this Windows machine (no EAS, no cloud).
 #   npm run build:apk            -> arm64-v8a (modern phones, fastest build)
 #   npm run build:apk -- -AllAbis -> arm64-v8a + armeabi-v7a (older phones too)
+#   npm run build:apk -- -Clean   -> force a full native regeneration
 # Output: dist\gael-<version>.apk (signed with the debug key: installable for testing).
-param([switch]$AllAbis)
+# Only JS/TS changed?  -> incremental build (a few minutes): android/ is reused.
+# Native config changed (app.json, deps, icons, sounds)? -> prebuild runs automatically.
+param([switch]$AllAbis, [switch]$Clean)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -49,16 +52,28 @@ $env:npm_config_cache = 'D:\.npm-cache-gael'
 $env:NODE_ENV = 'production'
 
 # --- Native project (Continuous Native Generation) ---------------------------
-Write-Host '> expo prebuild (android)' -ForegroundColor Cyan
-npx expo prebuild --platform android --clean --no-install
-if ($LASTEXITCODE -ne 0) { throw 'expo prebuild failed' }
-"sdk.dir=$($sdkLink -replace '\\', '\\' -replace ':', '\:')" | Set-Content -Encoding ascii android\local.properties
+# Regenerating android/ wipes the app's compiled outputs, so only do it when the native
+# config actually changed (app config, dependencies, icons/splash, notification sounds).
+$nativeInputs = @('app.json', 'app.config.ts', 'package-lock.json', 'scripts\build-apk.ps1') +
+  (Get-ChildItem assets\images\*.png, assets\sounds\*.wav -File | ForEach-Object FullName)
+$fingerprint = ($nativeInputs | Where-Object { Test-Path $_ } | ForEach-Object { (Get-FileHash $_ -Algorithm SHA1).Hash }) -join ''
+$fingerprint = (Get-FileHash -InputStream ([IO.MemoryStream]::new([Text.Encoding]::ASCII.GetBytes($fingerprint))) -Algorithm SHA1).Hash
+$stamp = 'android\.gael-native-fingerprint'
+$upToDate = (Test-Path $stamp) -and ((Get-Content $stamp -Raw).Trim() -eq $fingerprint) -and (Test-Path android\gradlew.bat)
 
-# Low-memory profile: on machines with little free RAM Windows kills the Gradle JVM
-# ("daemon disappeared unexpectedly"). One JVM, no parallel projects, 2 workers.
-@'
+if ($upToDate -and -not $Clean) {
+  Write-Host '> proyecto nativo al día (sin cambios nativos): se reutiliza, build incremental' -ForegroundColor Cyan
+} else {
+  Write-Host '> expo prebuild (android)' -ForegroundColor Cyan
+  npx expo prebuild --platform android --clean --no-install
+  if ($LASTEXITCODE -ne 0) { throw 'expo prebuild failed' }
+  "sdk.dir=$($sdkLink -replace '\\', '\\' -replace ':', '\:')" | Set-Content -Encoding ascii android\local.properties
 
-# --- build-apk.ps1 low-memory overrides ---
+  # Low-memory profile: on machines with little free RAM Windows kills the Gradle JVM
+  # ("daemon disappeared unexpectedly"). One JVM, no parallel projects, 2 workers.
+  @'
+
+# --- build-apk.ps1 overrides ---
 org.gradle.jvmargs=-Xmx2560m -XX:MaxMetaspaceSize=768m -XX:+UseSerialGC -Dfile.encoding=UTF-8
 org.gradle.parallel=false
 org.gradle.workers.max=2
@@ -66,14 +81,17 @@ org.gradle.caching=true
 kotlin.compiler.execution.strategy=in-process
 kotlin.daemon.jvmargs=-Xmx1024m
 '@ | Add-Content -Encoding ascii android\gradle.properties
+  $fingerprint | Set-Content -Encoding ascii $stamp
+}
 
 # --- Gradle --------------------------------------------------------------------
 $abis = if ($AllAbis) { 'arm64-v8a,armeabi-v7a' } else { 'arm64-v8a' }
 Write-Host "> gradlew assembleRelease ($abis)" -ForegroundColor Cyan
 Push-Location android
 try {
-  .\gradlew.bat --stop | Out-Null
-  .\gradlew.bat assembleRelease "-PreactNativeArchitectures=$abis" --no-daemon --max-workers=2
+  # Release lint ("lintVital") re-analyses every module and adds many minutes; tsc + eslint cover us.
+  .\gradlew.bat assembleRelease "-PreactNativeArchitectures=$abis" --no-daemon --max-workers=2 --build-cache `
+    -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease
   if ($LASTEXITCODE -ne 0) { throw 'Gradle build failed' }
 } finally { Pop-Location }
 

@@ -178,6 +178,14 @@ async function stopBackground() {
   geofenceSig = null;
   updatesSig = null;
   if (!backgroundSupported) return;
+  // Without background permission nothing can be running, and the "has started"
+  // checks throw ERR_LOCATION_BACKGROUND_UNAUTHORIZED on Android.
+  try {
+    const bg = await Location.getBackgroundPermissionsAsync();
+    if (!bg.granted) return;
+  } catch {
+    return;
+  }
   try {
     if (await Location.hasStartedGeofencingAsync(GEOFENCE_TASK)) await Location.stopGeofencingAsync(GEOFENCE_TASK);
   } catch (e) {
