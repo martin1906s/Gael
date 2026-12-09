@@ -35,6 +35,8 @@ export interface EngineSettings {
   tone: ToneId;
   cooldownMinutes: number;
   hapticsEnabled: boolean;
+  overrideSilent: boolean;
+  liveProgress: boolean;
 }
 
 const DEFAULT_SETTINGS: EngineSettings = {
@@ -42,6 +44,8 @@ const DEFAULT_SETTINGS: EngineSettings = {
   tone: DEFAULT_TONE,
   cooldownMinutes: 10,
   hapticsEnabled: true,
+  overrideSilent: true,
+  liveProgress: true,
 };
 
 async function readJSON<T>(key: string): Promise<T | null> {
@@ -70,6 +74,8 @@ export async function loadSettings(): Promise<EngineSettings> {
       tone: isToneId(s.tone) ? s.tone : DEFAULT_TONE,
       cooldownMinutes: s.cooldownMinutes,
       hapticsEnabled: s.hapticsEnabled,
+      overrideSilent: s.overrideSilent ?? true,
+      liveProgress: s.liveProgress ?? true,
     };
   }
   const data = await readJSON<Persisted<Partial<EngineSettings>>>(SETTINGS_STORAGE_KEY);
@@ -108,6 +114,7 @@ export async function recordTrigger(
           ? {
               ...a,
               lastTriggeredAt: now,
+              lastApproachAt: undefined,
               triggerCount: a.triggerCount + 1,
               enabled: a.oneShot ? false : a.enabled,
             }
@@ -125,6 +132,27 @@ export async function recordTrigger(
         },
         ...(data.state.history ?? []),
       ].slice(0, 100),
+    },
+  };
+  await AsyncStorage.setItem(ALARMS_STORAGE_KEY, JSON.stringify(next));
+}
+
+/** Persist (or clear, with undefined) when the early-warning chime last fired. */
+export async function recordApproach(alarmId: string, at: number | undefined): Promise<void> {
+  if (alarmsHydrated()) {
+    useAlarms.getState().update(alarmId, { lastApproachAt: at });
+    return;
+  }
+  const data = await readJSON<Persisted<PersistedAlarms>>(ALARMS_STORAGE_KEY);
+  if (!data?.state) return;
+  const migrated = migrateAlarmsState(data.state);
+  const next: Persisted<PersistedAlarms> = {
+    ...data,
+    version: ALARMS_STORAGE_VERSION,
+    state: {
+      ...data.state,
+      ...migrated,
+      alarms: migrated.alarms.map((a) => (a.id === alarmId ? { ...a, lastApproachAt: at } : a)),
     },
   };
   await AsyncStorage.setItem(ALARMS_STORAGE_KEY, JSON.stringify(next));

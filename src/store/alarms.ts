@@ -23,6 +23,8 @@ interface AlarmsState {
   /** Called by the engine when an alarm fires. */
   markTriggered: (id: string, at: { latitude: number; longitude: number }) => void;
   setRinging: (id: string | null) => void;
+  /** Marks one alarm as the widget favorite (null clears it); at most one at a time. */
+  setFavorite: (id: string | null) => void;
   clearHistory: () => void;
 }
 
@@ -76,6 +78,7 @@ export const useAlarms = create<AlarmsState>()(
               ? {
                   ...a,
                   lastTriggeredAt: now,
+                  lastApproachAt: undefined,
                   triggerCount: a.triggerCount + 1,
                   enabled: a.oneShot ? false : a.enabled,
                 }
@@ -96,6 +99,10 @@ export const useAlarms = create<AlarmsState>()(
         });
       },
       setRinging: (id) => set({ ringingId: id }),
+      setFavorite: (id) =>
+        set({
+          alarms: get().alarms.map((a) => (!!a.favorite === (a.id === id) ? a : { ...a, favorite: a.id === id })),
+        }),
       clearHistory: () => set({ history: [] }),
     }),
     {

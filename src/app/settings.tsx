@@ -1,6 +1,6 @@
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
-import { Linking, StyleSheet, View } from 'react-native';
+import { Linking, Platform, StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -12,8 +12,15 @@ import { IconButton } from '@/components/ui/icon-button';
 import { ListRow, ListSection } from '@/components/ui/list';
 import { Segmented } from '@/components/ui/segmented';
 import { Slider } from '@/components/ui/slider';
-import { getTone, requestPermissions, useEngineStatus } from '@/engine';
+import {
+  getTone,
+  openBatterySettings,
+  openDndSettings,
+  requestPermissions,
+  useEngineStatus,
+} from '@/engine';
 import { isExpoGo } from '@/lib/env';
+import { useBatteryOptimized } from '@/lib/use-battery-optimized';
 import { useSettings, type ThemeMode } from '@/store/settings';
 import { space } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
@@ -50,6 +57,8 @@ export default function SettingsScreen() {
   const { scrollY, onScroll, contentTop } = useLargeHeader();
   const s = useSettings();
   const { permission } = useEngineStatus();
+  const batteryRestricted = useBatteryOptimized();
+  const android = Platform.OS === 'android';
 
   const version = Constants.expoConfig?.version ?? '1.0.0';
 
@@ -102,6 +111,54 @@ export default function SettingsScreen() {
               title="Notificaciones"
               onPress={() => Linking.openSettings()}
               external
+            />
+          </ListSection>
+
+          <ListSection header="Funcionamiento en segundo plano">
+            {android && batteryRestricted === true ? (
+              <ListRow
+                icon="bolt"
+                title="Quitar restricción de batería"
+                onPress={() => {
+                  openBatterySettings().catch(() => {});
+                }}
+                external
+              />
+            ) : null}
+            {android && batteryRestricted === false ? (
+              <ListRow icon="check" title="Batería" value="Sin restricciones" />
+            ) : null}
+            <ListRow
+              icon="bellOff"
+              title="Sonar en silencio y No molestar"
+              trailing={
+                <Switch
+                  value={s.overrideSilent}
+                  onValueChange={(v) => s.set({ overrideSilent: v })}
+                  accessibilityLabel="Sonar en silencio y No molestar"
+                />
+              }
+            />
+            {android && s.overrideSilent ? (
+              <ListRow
+                icon="shield"
+                title="Permitir en No molestar"
+                onPress={() => {
+                  openDndSettings().catch(() => {});
+                }}
+                external
+              />
+            ) : null}
+            <ListRow
+              icon="route"
+              title="Progreso en pantalla de bloqueo"
+              trailing={
+                <Switch
+                  value={s.liveProgress}
+                  onValueChange={(v) => s.set({ liveProgress: v })}
+                  accessibilityLabel="Progreso en pantalla de bloqueo"
+                />
+              }
             />
           </ListSection>
 

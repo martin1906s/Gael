@@ -3,7 +3,7 @@
  * keep-awake. Only ever started while the app is in the foreground; in the
  * background the notification (and its channel sound) does the ringing.
  */
-import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
+import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
 import * as Haptics from 'expo-haptics';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import * as Notifications from 'expo-notifications';
@@ -79,6 +79,19 @@ export function stopPreview() {
   }
 }
 
+/**
+ * Plays in silent mode and in the background when the user allows overriding
+ * silent. (expo-audio has no alarm-usage option; the notification channel carries it.)
+ */
+export async function applyAudioMode() {
+  const { overrideSilent } = await loadSettings();
+  await setAudioModeAsync({
+    playsInSilentMode: overrideSilent,
+    shouldPlayInBackground: true,
+    interruptionMode: 'doNotMix',
+  });
+}
+
 /** Phrase spoken/shown for an alarm ("Llegaste a Casa" / "Saliste de Casa"). */
 export const arrivalPhrase = (a: Pick<GeoAlarm, 'name' | 'triggerOn'>) =>
   a.triggerOn === 'exit' ? `Saliste de ${a.name}` : `Llegaste a ${a.name}`;
@@ -130,6 +143,7 @@ export async function startRinging(alarm: GeoAlarm, opts: { preview?: boolean } 
     ringing: { alarmId: alarm.id, startedAt: Date.now(), preview: !!opts.preview, silenced: false },
   });
   useAlarms.getState().setRinging(alarm.id);
+  await applyAudioMode().catch(() => {});
 
   activateKeepAwakeAsync(KEEP_AWAKE_TAG).catch(() => {});
 
@@ -148,7 +162,7 @@ export async function startRinging(alarm: GeoAlarm, opts: { preview?: boolean } 
     // Let the first chime land before speaking over it.
     setTimeout(() => {
       if (useEngineStore.getState().ringing?.alarmId !== alarm.id) return;
-      Speech.speak(arrivalPhrase(alarm), { language: 'es-ES', rate: 0.95, pitch: 1.05 });
+      Speech.speak([arrivalPhrase(alarm), alarm.note?.trim()].filter(Boolean).join('. '), { language: 'es-ES', rate: 0.95, pitch: 1.05 });
     }, 900);
   }
 

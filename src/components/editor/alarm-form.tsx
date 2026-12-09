@@ -4,6 +4,7 @@ import Animated, { FadeIn, FadeInDown, ReduceMotion } from 'react-native-reanima
 
 import { InsetGroup, Row, RowIcon, Section, TextField } from './fields';
 import { SwitchRow } from './ios-switch';
+import { ApproachField, ScheduleField } from './option-fields';
 import { ColorPicker, IconPicker, PickerCard } from './pickers';
 import { Segmented } from './segmented';
 import { AppText } from '@/components/ui/app-text';
@@ -12,7 +13,7 @@ import type { ToneId } from '@/engine/tones';
 import type { AlarmIcon } from '@/theme/alarm-icons';
 import { hairline, space, type AlarmColor } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
-import type { TriggerOn } from '@/types/alarm';
+import type { AlarmSchedule, Approach, TravelMode, TriggerOn } from '@/types/alarm';
 
 export interface AlarmDraft {
   name: string;
@@ -27,6 +28,10 @@ export interface AlarmDraft {
   /** undefined = global tone from Ajustes. */
   tone?: ToneId;
   note: string;
+  travelMode: TravelMode;
+  approach?: Approach;
+  schedule?: AlarmSchedule;
+  favorite: boolean;
 }
 
 export interface AlarmFormProps {
@@ -36,11 +41,20 @@ export interface AlarmFormProps {
   nameRef?: Ref<TextInputInstance>;
   onPreview?: () => void;
   onDelete?: () => void;
+  onShare?: () => void;
+  /** Picks the travel mode (the screen also suggests a radius). */
+  onTravelMode: (mode: TravelMode) => void;
   /** Label for the current tone ("Predeterminado" or a tone name). */
   toneLabel?: string;
   /** Opens the Sonidos picker for this alarm. */
   onPickTone?: () => void;
 }
+
+const TRAVEL_OPTIONS = [
+  { value: 'walk', label: 'Caminando', icon: 'walk' },
+  { value: 'bus', label: 'Bus', icon: 'bus' },
+  { value: 'car', label: 'Auto', icon: 'car' },
+] as const;
 
 const TRIGGER_OPTIONS = [
   { value: 'enter', label: 'Al llegar' },
@@ -69,6 +83,8 @@ export function AlarmForm({
   nameRef,
   onPreview,
   onDelete,
+  onShare,
+  onTravelMode,
   toneLabel,
   onPickTone,
 }: AlarmFormProps) {
@@ -77,8 +93,16 @@ export function AlarmForm({
   // Open by default only when an advanced option already differs from the defaults.
   const [more, setMore] = useState(
     () =>
-      !draft.loud || !draft.vibrate || draft.speak || draft.oneShot || draft.note.trim().length > 0,
+      !draft.loud ||
+      !draft.vibrate ||
+      draft.speak ||
+      draft.oneShot ||
+      draft.favorite ||
+      !!draft.approach ||
+      !!draft.schedule ||
+      draft.note.trim().length > 0,
   );
+  const exit = draft.triggerOn === 'exit';
 
   return (
     <View>
@@ -111,8 +135,18 @@ export function AlarmForm({
         </Section>
       </Animated.View>
 
-      {/* 2. Symbol & Mineral tone */}
       <Animated.View entering={enter(1)}>
+        <Section title="Cómo vas">
+          <Segmented
+            options={TRAVEL_OPTIONS}
+            value={draft.travelMode}
+            onChange={onTravelMode}
+          />
+        </Section>
+      </Animated.View>
+
+      {/* 2. Symbol & Mineral tone */}
+      <Animated.View entering={enter(2)}>
         <Section title="Símbolo y tono">
           <PickerCard>
             <IconPicker value={draft.icon} color={tint} onChange={(icon) => onChange({ icon })} />
@@ -123,7 +157,7 @@ export function AlarmForm({
       </Animated.View>
 
       {/* 3. Advanced options, collapsed (DESIGN: progressive disclosure) */}
-      <Animated.View entering={enter(2)}>
+      <Animated.View entering={enter(3)}>
         <Section>
           <InsetGroup inset={36}>
             <Row
@@ -205,12 +239,38 @@ export function AlarmForm({
                   <TextField
                     value={draft.note}
                     onChangeText={(note: string) => onChange({ note })}
-                    placeholder="Nota al llegar"
+                    placeholder={exit ? 'Nota al salir' : 'Nota al llegar'}
                     multiline
                     maxLength={200}
-                    accessibilityLabel="Nota al llegar"
+                    accessibilityLabel={exit ? 'Nota al salir' : 'Nota al llegar'}
                   />
                 </View>
+              </Animated.View>
+            ) : null}
+            {more && !exit ? (
+              <Animated.View entering={reveal(6)}>
+                <ApproachField
+                  value={draft.approach}
+                  onChange={(approach) => onChange({ approach })}
+                />
+              </Animated.View>
+            ) : null}
+            {more ? (
+              <Animated.View entering={reveal(7)}>
+                <ScheduleField
+                  value={draft.schedule}
+                  onChange={(schedule) => onChange({ schedule })}
+                />
+              </Animated.View>
+            ) : null}
+            {more ? (
+              <Animated.View entering={reveal(8)}>
+                <SwitchRow
+                  leading={<RowIcon name="star" />}
+                  label="Mostrar en el widget"
+                  value={draft.favorite}
+                  onValueChange={(favorite: boolean) => onChange({ favorite })}
+                />
               </Animated.View>
             ) : null}
           </InsetGroup>
@@ -218,8 +278,8 @@ export function AlarmForm({
       </Animated.View>
 
       {/* 5. Edit-mode actions */}
-      {onPreview || onDelete ? (
-        <Animated.View entering={enter(3)}>
+      {onPreview || onShare || onDelete ? (
+        <Animated.View entering={enter(4)}>
           <Section>
             <InsetGroup>
               {onPreview ? (
@@ -227,6 +287,13 @@ export function AlarmForm({
                   title="Probar alarma"
                   onPress={onPreview}
                   trailing={<Icon name="play" size={18} color={colors.inkSoft} />}
+                />
+              ) : null}
+              {onShare ? (
+                <Row
+                  title="Compartir"
+                  onPress={onShare}
+                  trailing={<Icon name="share" size={18} color={colors.inkSoft} />}
                 />
               ) : null}
               {onDelete ? (

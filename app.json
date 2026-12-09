@@ -39,7 +39,9 @@
         "MODIFY_AUDIO_SETTINGS",
         "VIBRATE",
         "WAKE_LOCK",
-        "USE_FULL_SCREEN_INTENT"
+        "USE_FULL_SCREEN_INTENT",
+        "REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
+        "ACCESS_NOTIFICATION_POLICY"
       ],
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO"
@@ -103,6 +105,7 @@
       ],
       "expo-font",
       "expo-task-manager",
+      "expo-background-task",
       "expo-asset",
       [
         "expo-build-properties",
@@ -112,6 +115,24 @@
             "enableShrinkResourcesInReleaseBuilds": false,
             "enablePngCrunchInReleaseBuilds": false
           }
+        }
+      ],
+      [
+        "react-native-android-widget",
+        {
+          "widgets": [
+            {
+              "name": "Destino",
+              "label": "Gael",
+              "description": "Activa o pausa tu destino favorito",
+              "minWidth": "180dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 3,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 1800000
+            }
+          ]
         }
       ]
     ],

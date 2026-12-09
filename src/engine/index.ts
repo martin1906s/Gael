@@ -7,10 +7,11 @@
  */
 import './tasks';
 
-import { setAudioModeAsync } from 'expo-audio';
+import * as Battery from 'expo-battery';
+import * as IntentLauncher from 'expo-intent-launcher';
 import * as Notifications from 'expo-notifications';
 import { useEffect } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 import { useAlarms } from '@/store/alarms';
 
@@ -18,11 +19,12 @@ import { RING_TIMEOUT_MS } from './constants';
 import { requestOneOffFix, scheduleSync, syncMonitoring } from './monitor';
 import { cancelSnoozeReminder, ensureAlarmChannel, isAlarmData, scheduleSnoozeReminder, setNotificationHandler } from './notify';
 import { consumeSnooze, serialized } from './process';
-import { startRinging, stopRinging } from './ringing';
+import { applyAudioMode, startRinging, stopRinging } from './ringing';
 import { useEngineStore } from './status';
 import { loadSnoozes, saveSnoozes } from './storage';
 
-export { getPermissionState, requestPermissions } from './monitor';
+export { getPermissionState, requestPermissions, syncNow } from './monitor';
+export { isScheduleActive } from './schedule';
 export { previewTone, stopPreview, stopRinging } from './ringing';
 export { DEFAULT_TONE, TONES, getTone, isToneId, resolveTone, toneChannelId } from './tones';
 export type { Tone, ToneId } from './tones';
@@ -54,6 +56,7 @@ function handleResponse(res: Notifications.NotificationResponse) {
   handledResponses.add(key);
   const data = req.content.data;
   if (!isAlarmData(data)) return;
+  if (data.kind === 'approach' || data.kind === 'progress') return;
   if (data.kind === 'snooze') consumeSnooze(data.alarmId).catch(() => {});
   openFromNotification(data.alarmId, typeof data.firedAt === 'number' ? data.firedAt : res.notification.date);
 }
@@ -82,11 +85,7 @@ export function initEngine(): Promise<void> {
 async function doInit() {
   setNotificationHandler(onSnoozeReminder);
   await ensureAlarmChannel().catch((e) => console.warn('[engine] channel', e));
-  await setAudioModeAsync({
-    playsInSilentMode: true,
-    shouldPlayInBackground: true,
-    interruptionMode: 'doNotMix',
-  }).catch((e) => console.warn('[engine] audio mode', e));
+  await applyAudioMode().catch((e) => console.warn('[engine] audio mode', e));
 
   Notifications.addNotificationResponseReceivedListener(handleResponse);
   // App cold-started by tapping an alarm notification.
@@ -105,6 +104,49 @@ async function doInit() {
   });
 
   await syncMonitoring();
+}
+
+const APP_PACKAGE = 'com.martinsimbana.gael';
+
+/** True when Android battery optimization may restrict the app (always false elsewhere). */
+export async function getBatteryOptimized(): Promise<boolean> {
+  if (Platform.OS !== 'android') return false;
+  try {
+    return await Battery.isBatteryOptimizationEnabledAsync();
+  } catch {
+    return false;
+  }
+}
+
+/** Opens the system screen to exempt the app from battery optimization. */
+export async function openBatterySettings(): Promise<void> {
+  if (Platform.OS !== 'android') return;
+  const attempts: [IntentLauncher.ActivityAction, IntentLauncher.IntentLauncherParams | undefined][] = [
+    [IntentLauncher.ActivityAction.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, { data: `package:${APP_PACKAGE}` }],
+    [IntentLauncher.ActivityAction.IGNORE_BATTERY_OPTIMIZATION_SETTINGS, undefined],
+    [IntentLauncher.ActivityAction.APPLICATION_DETAILS_SETTINGS, { data: `package:${APP_PACKAGE}` }],
+  ];
+  for (const [action, params] of attempts) {
+    try {
+      await IntentLauncher.startActivityAsync(action, params);
+      return;
+    } catch (e) {
+      console.warn('[engine] battery settings', e);
+    }
+  }
+}
+
+/** Opens the Do Not Disturb access screen (expo-notifications can't report the grant state). */
+export async function openDndSettings(): Promise<void> {
+  if (Platform.OS !== 'android') return;
+  try {
+    await IntentLauncher.startActivityAsync(IntentLauncher.ActivityAction.NOTIFICATION_POLICY_ACCESS_SETTINGS);
+  } catch (e) {
+    console.warn('[engine] dnd settings', e);
+    await IntentLauncher.startActivityAsync(IntentLauncher.ActivityAction.APPLICATION_DETAILS_SETTINGS, {
+      data: `package:${APP_PACKAGE}`,
+    }).catch(() => {});
+  }
 }
 
 /** Stop ringing and suppress the alarm for `minutes`, then remind (ring) again. */

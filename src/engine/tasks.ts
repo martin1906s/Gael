@@ -4,16 +4,15 @@
  * deliver a location/geofence event — so it's imported for its side effects
  * by `src/engine/index.ts`, which the root layout imports.
  */
+import * as BackgroundTask from 'expo-background-task';
 import * as Location from 'expo-location';
 import { LocationGeofencingEventType } from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
-import { Platform } from 'react-native';
-
-import { isExpoGo } from '@/lib/env';
-
-import { GEOFENCE_TASK, LOCATION_TASK } from './constants';
+import { GEOFENCE_TASK, LOCATION_TASK, REARM_TASK } from './constants';
+import { syncNow } from './monitor';
 import { processFix, processRegionEvent } from './process';
 import { setEngineLocation } from './status';
+import { backgroundSupported } from './support';
 
 interface LocationTaskData {
   locations: Location.LocationObject[];
@@ -23,8 +22,7 @@ interface GeofenceTaskData {
   region: Location.LocationRegion;
 }
 
-/** Background tasks don't exist in Expo Go or on web. */
-export const backgroundSupported = !isExpoGo && Platform.OS !== 'web';
+export { backgroundSupported };
 
 if (backgroundSupported) {
   if (!TaskManager.isTaskDefined(LOCATION_TASK)) {
@@ -50,6 +48,18 @@ if (backgroundSupported) {
           },
           last.timestamp,
         );
+      }
+    });
+  }
+
+  if (!TaskManager.isTaskDefined(REARM_TASK)) {
+    TaskManager.defineTask(REARM_TASK, async () => {
+      try {
+        await syncNow();
+        return BackgroundTask.BackgroundTaskResult.Success;
+      } catch (e) {
+        console.warn('[engine] rearm', e);
+        return BackgroundTask.BackgroundTaskResult.Failed;
       }
     });
   }

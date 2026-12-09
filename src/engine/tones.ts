@@ -98,5 +98,12 @@ export function getTone(id: ToneId | string | undefined | null): Tone {
 export const resolveTone = (alarmTone: ToneId | undefined, globalTone: ToneId | undefined) =>
   getTone(alarmTone ?? globalTone);
 
-/** Android channel for a tone (channel sounds are immutable once created). */
-export const toneChannelId = (id: ToneId) => `alarm_${id}`;
+/**
+ * Android channel for a tone (channel sounds are immutable once created).
+ * `override` picks the family that rings through silent / Do Not Disturb.
+ */
+export const toneChannelId = (id: ToneId, override = true) =>
+  override ? `alarm_v2_${id}` : `alarm_soft_${id}`;
+
+/** Pre-v2 per-tone channel id. */
+export const legacyToneChannelId = (id: ToneId) => `alarm_${id}`;

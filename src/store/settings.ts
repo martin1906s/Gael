@@ -21,6 +21,10 @@ interface SettingsState {
   keepAwake: boolean;
   /** Minutes before the same alarm may ring again. */
   cooldownMinutes: number;
+  /** Ring through silent mode / Do Not Disturb (alarm audio stream + DND-bypass channel). */
+  overrideSilent: boolean;
+  /** Ongoing lock-screen notification with live distance while approaching. */
+  liveProgress: boolean;
   set: (patch: Partial<Omit<SettingsState, 'set'>>) => void;
 }
 
@@ -35,6 +39,8 @@ export const useSettings = create<SettingsState>()(
       hapticsEnabled: true,
       keepAwake: false,
       cooldownMinutes: 10,
+      overrideSilent: true,
+      liveProgress: true,
       set: (patch) => set(patch),
     }),
     { name: 'avisame.settings.v1', storage: createJSONStorage(() => AsyncStorage) },

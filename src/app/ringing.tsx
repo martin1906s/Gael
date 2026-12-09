@@ -2,7 +2,7 @@
  * Full-screen arrival alarm ("Tu destino te despierta").
  *
  * Content budget: time, alarm name, place, slide to stop, snooze. The user's own
- * arrival note is the only extra, and only when they wrote one.
+ * arrival note is the only extra, shown large, and only when they wrote one.
  * Map backdrop veiled by a gradient; adaptive to light and dark.
  */
 import { LinearGradient } from 'expo-linear-gradient';
@@ -179,14 +179,16 @@ export default function RingingScreen() {
               {subtitle}
             </AppText>
 
-            {alarm.note ? (
+            {alarm.note?.trim() ? (
               <AppText
-                variant="callout"
+                variant="title"
                 color={colors.ink}
                 center
-                numberOfLines={3}
+                numberOfLines={4}
+                adjustsFontSizeToFit
+                minimumFontScale={0.75}
                 style={styles.note}>
-                {alarm.note}
+                {alarm.note.trim()}
               </AppText>
             ) : null}
 
@@ -268,7 +270,7 @@ const styles = StyleSheet.create({
     alignSelf: 'stretch',
     marginTop: -space.md,
   },
-  note: { marginTop: space.sm, maxWidth: 320 },
+  note: { marginTop: space.md, alignSelf: 'stretch' },
   silenced: {
     flexDirection: 'row',
     alignItems: 'center',

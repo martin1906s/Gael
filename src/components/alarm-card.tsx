@@ -23,6 +23,7 @@ import { Icon } from '@/components/ui/icon';
 import { IconTile } from '@/components/ui/icon-tile';
 import { useHaptics } from '@/components/ui/use-haptics';
 import { distanceMeters, formatDistance } from '@/lib/geo';
+import { formatSchedule } from '@/lib/schedule-format';
 import { useTheme } from '@/theme/use-theme';
 import { hairline, springs } from '@/theme/tokens';
 import type { GeoAlarm } from '@/types/alarm';
@@ -134,6 +135,7 @@ export function AlarmCard({
     secondaryTone = colors.inkSoft;
   } else {
     secondary =
+      (alarm.schedule ? formatSchedule(alarm.schedule) : '') ||
       alarm.address?.split(',')[0]?.trim() ||
       `${alarm.triggerOn === 'enter' ? 'Al llegar' : 'Al salir'} · ${formatDistance(alarm.radius)}`;
   }

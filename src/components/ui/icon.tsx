@@ -20,6 +20,7 @@ import {
   Dumbbell,
   Ellipsis,
   ExternalLink,
+  Footprints,
   GraduationCap,
   Heart,
   History,
@@ -44,6 +45,7 @@ import {
   Route,
   Search,
   Settings,
+  Share,
   ShieldCheck,
   ShoppingCart,
   Sparkles,
@@ -114,6 +116,8 @@ const UI_ICONS = {
   compass: Compass,
   sparkles: Sparkles,
   more: Ellipsis,
+  walk: Footprints,
+  share: Share,
 } as const satisfies Record<string, LucideIcon>;
 
 /** Place icons an alarm can use (keys persisted in GeoAlarm.icon). */

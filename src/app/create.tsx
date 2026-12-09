@@ -21,20 +21,32 @@ import { showModal } from '@/components/ui/action-modal';
 import { AppText } from '@/components/ui/app-text';
 import { Icon } from '@/components/ui/icon';
 import { getTone, previewAlarm, useCurrentLocation } from '@/engine';
+import { shareAlarm } from '@/lib/share';
 import { deltaForRadius, distanceMeters, type LatLng } from '@/lib/geo';
 import { useAlarms } from '@/store/alarms';
 import { useSettings } from '@/store/settings';
 import { useToneDraft } from '@/store/tone-draft';
-import { radius as radii, space, type AlarmColor } from '@/theme/tokens';
+import { isAlarmIcon } from '@/theme/alarm-icons';
+import { alarmColors, radius as radii, space, type AlarmColor } from '@/theme/tokens';
 import { useTheme } from '@/theme/use-theme';
-import type { GeoAlarm } from '@/types/alarm';
+import type { GeoAlarm, TravelMode } from '@/types/alarm';
 
 /** Used only when we have neither a preset, an alarm, nor the user's location. */
 const DEFAULT_CENTER: LatLng = { latitude: -0.1807, longitude: -78.4678 };
 /** Min ms between map re-frames while the radius slider moves. */
 const FIT_THROTTLE_MS = 140;
 
-type Params = { id?: string; lat?: string; lng?: string };
+type Params = {
+  id?: string;
+  lat?: string;
+  lng?: string;
+  r?: string;
+  n?: string;
+  i?: string;
+  c?: string;
+};
+
+const SUGGESTED_RADIUS: Record<TravelMode, number> = { walk: 150, bus: 500, car: 1000 };
 type PermissionStatus = 'unknown' | 'granted' | 'denied';
 
 function parseCoord(lat?: string, lng?: string): LatLng | null {
@@ -45,12 +57,16 @@ function parseCoord(lat?: string, lng?: string): LatLng | null {
   return { latitude: la, longitude: lo };
 }
 
-function draftFrom(alarm: GeoAlarm | undefined, defaultRadius: number): AlarmDraft {
+function draftFrom(
+  alarm: GeoAlarm | undefined,
+  defaultRadius: number,
+  shared: Partial<AlarmDraft>,
+): AlarmDraft {
   return {
-    name: alarm?.name ?? '',
-    icon: alarm?.icon ?? 'pin',
-    color: alarm?.color ?? 'sky',
-    radius: alarm?.radius ?? defaultRadius,
+    name: alarm?.name ?? shared.name ?? '',
+    icon: alarm?.icon ?? shared.icon ?? 'pin',
+    color: alarm?.color ?? shared.color ?? 'sky',
+    radius: alarm?.radius ?? shared.radius ?? defaultRadius,
     triggerOn: alarm?.triggerOn ?? 'enter',
     loud: alarm?.loud ?? true,
     vibrate: alarm?.vibrate ?? true,
@@ -58,6 +74,20 @@ function draftFrom(alarm: GeoAlarm | undefined, defaultRadius: number): AlarmDra
     oneShot: alarm?.oneShot ?? false,
     tone: alarm?.tone,
     note: alarm?.note ?? '',
+    travelMode: alarm?.travelMode ?? 'walk',
+    approach: alarm?.approach,
+    schedule: alarm?.schedule,
+    favorite: alarm?.favorite ?? false,
+  };
+}
+
+function sharedDraft(p: Params): Partial<AlarmDraft> {
+  const r = Number(p.r);
+  return {
+    name: p.n?.trim().slice(0, 40) || undefined,
+    icon: isAlarmIcon(p.i) ? p.i : undefined,
+    color: (alarmColors as readonly string[]).includes(p.c ?? '') ? (p.c as AlarmColor) : undefined,
+    radius: Number.isFinite(r) && r >= 50 && r <= 5000 ? Math.round(r) : undefined,
   };
 }
 
@@ -75,6 +105,7 @@ export default function CreateAlarmScreen() {
   const mapRef = useRef<EditorMapHandle>(null);
   const nameRef = useRef<TextInputInstance>(null);
   const userMoved = useRef(false);
+  const radiusTouched = useRef(!!params.id || !!params.r);
 
   // ------------------------------------------------------------- initial state
   const [preset] = useState<LatLng | null>(() =>
@@ -82,7 +113,9 @@ export default function CreateAlarmScreen() {
       ? { latitude: editing.latitude, longitude: editing.longitude }
       : parseCoord(params.lat, params.lng),
   );
-  const [draft, setDraft] = useState<AlarmDraft>(() => draftFrom(editing, defaultRadius));
+  const [draft, setDraft] = useState<AlarmDraft>(() =>
+    draftFrom(editing, defaultRadius, editing ? {} : sharedDraft(params)),
+  );
   const [initialRegion] = useState(() => {
     const c =
       preset ??
@@ -186,11 +219,22 @@ export default function CreateAlarmScreen() {
       mapRef.current?.fitRadius(m, 220);
     }
   };
+  const onTravelMode = (mode: TravelMode) => {
+    if (radiusTouched.current) {
+      patch({ travelMode: mode });
+      return;
+    }
+    const suggested = SUGGESTED_RADIUS[mode];
+    patch({ travelMode: mode, radius: suggested });
+    mapRef.current?.fitRadius(suggested, 320);
+  };
   const onSlideStart = () => {
+    radiusTouched.current = true;
     if (zoomRelease.current) clearTimeout(zoomRelease.current);
     mapRef.current?.setZooming(true);
   };
   const onSlideEnd = (m: number) => {
+    radiusTouched.current = true;
     patch({ radius: m });
     mapRef.current?.fitRadius(m, 320);
     zoomRelease.current = setTimeout(() => mapRef.current?.setZooming(false), 700);
@@ -265,10 +309,21 @@ export default function CreateAlarmScreen() {
       speak: draft.speak,
       tone: draft.tone,
       note,
+      travelMode: draft.travelMode,
+      approach: draft.triggerOn === 'enter' ? draft.approach : undefined,
+      schedule: draft.schedule,
+      favorite: draft.favorite,
     };
     const store = useAlarms.getState();
-    if (editing) store.update(editing.id, fields);
-    else store.add({ ...fields, enabled: true });
+    let saved: string;
+    if (editing) {
+      store.update(editing.id, fields);
+      saved = editing.id;
+    } else {
+      saved = store.add({ ...fields, enabled: true }).id;
+    }
+    if (draft.favorite) useAlarms.getState().setFavorite(saved);
+    else if (editing?.favorite) useAlarms.getState().setFavorite(null);
     haptic.success();
     close();
   };
@@ -295,6 +350,11 @@ export default function CreateAlarmScreen() {
         },
       ],
     });
+  };
+
+  const share = () => {
+    if (!editing) return;
+    shareAlarm(editing).catch(() => {});
   };
 
   const preview = () => {
@@ -428,6 +488,8 @@ export default function CreateAlarmScreen() {
             nameRef={nameRef}
             onPreview={isEdit ? preview : undefined}
             onDelete={isEdit ? confirmDelete : undefined}
+            onShare={isEdit ? share : undefined}
+            onTravelMode={onTravelMode}
             toneLabel={toneLabel}
             onPickTone={openSounds}
           />

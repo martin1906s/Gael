@@ -7,6 +7,7 @@ import { distanceMeters } from '@/lib/geo';
 import type { GeoAlarm } from '@/types/alarm';
 
 import { MAX_ACCEPTED_ACCURACY } from './constants';
+import { isArmed, isScheduleActive } from './schedule';
 
 export type RegionState = 'inside' | 'outside';
 
@@ -26,6 +27,8 @@ export interface Fix {
   latitude: number;
   longitude: number;
   accuracy: number | null;
+  /** Ground speed in m/s when the source reports it. */
+  speed?: number | null;
 }
 
 export interface FireDecision {
@@ -81,6 +84,7 @@ export function classifyFix(alarm: GeoAlarm, fix: Fix): RegionState | null {
 export function evaluate(
   input: EvaluateInput,
   observe: (alarm: GeoAlarm) => RegionState | null,
+  trustUnknownPrev: (alarm: GeoAlarm) => boolean = () => false,
 ): EvaluateResult {
   const { alarms, states, snoozes, now, cooldownMinutes } = input;
   const cooldownMs = Math.max(0, cooldownMinutes) * 60_000;
@@ -117,7 +121,9 @@ export function evaluate(
     // (an expired snooze is simply dropped: its reminder has already been delivered)
 
     if (!alarm.enabled) continue;
-    const isTransition = observed !== null && prev !== undefined && prev !== target && next === target;
+    if (!isScheduleActive(alarm, new Date(now))) continue;
+    const knownPrev = prev !== undefined || trustUnknownPrev(alarm);
+    const isTransition = observed !== null && knownPrev && prev !== target && next === target;
     if (!isTransition) continue;
     if (alarm.lastTriggeredAt !== undefined && now - alarm.lastTriggeredAt < cooldownMs) continue;
     fire.push({ alarm });
@@ -153,14 +159,21 @@ export function evaluateRegionEvent(
   alarmId: string,
   state: RegionState,
 ): EvaluateResult {
-  return evaluate(input, (a) => (a.id === alarmId ? state : null));
+  // An OS exit event can only happen after being inside, so it is trusted even
+  // when we never saw an "inside" fix (alarm created while inside, app asleep).
+  return evaluate(
+    input,
+    (a) => (a.id === alarmId ? state : null),
+    (a) => a.id === alarmId && a.triggerOn === 'exit',
+  );
 }
 
 /** Distance (m) from a point to the nearest edge of any enabled alarm. */
 export function nearestEdgeDistance(alarms: GeoAlarm[], at: Fix): number {
   let best = Infinity;
+  const now = new Date();
   for (const a of alarms) {
-    if (!a.enabled) continue;
+    if (!isArmed(a, now)) continue;
     best = Math.min(best, Math.abs(distanceMeters(at, a) - a.radius));
   }
   return best;

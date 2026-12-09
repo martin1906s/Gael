@@ -1,13 +1,17 @@
+import { useState } from 'react';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 
 import { AppText } from '@/components/ui/app-text';
 import { SCREEN_MARGIN } from '@/components/ui/glass-header';
 import { Icon } from '@/components/ui/icon';
-import { requestPermissions, useEngineStatus } from '@/engine';
+import { openBatterySettings, requestPermissions, useEngineStatus } from '@/engine';
+import { useBatteryOptimized } from '@/lib/use-battery-optimized';
 import { useTheme } from '@/theme/use-theme';
 import { fonts, hairline, radius, space } from '@/theme/tokens';
 import type { GeoAlarm } from '@/types/alarm';
+
+let batteryDismissed = false;
 
 export interface RadarCardProps {
   alarms: GeoAlarm[];
@@ -21,15 +25,27 @@ export function RadarCard({ alarms }: RadarCardProps) {
   const { colors } = useTheme();
   const { mode, permission } = useEngineStatus();
 
+  const battery = useBatteryOptimized();
+  const [dismissed, setDismissed] = useState(batteryDismissed);
+
   const hasActive = alarms.some((a) => a.enabled);
   const noPermission = permission === 'denied' || permission === 'undetermined';
   const stopped = !noPermission && mode === 'off' && hasActive;
-  if (!noPermission && !stopped) return null;
+  const batteryRisk = !noPermission && !stopped && hasActive && battery === true && !dismissed;
+  if (!noPermission && !stopped && !batteryRisk) return null;
 
-  const title = noPermission ? 'Ubicación desactivada' : 'Monitoreo en pausa';
-  const cta = permission === 'undetermined' ? 'Permitir' : 'Ajustes';
+  const title = batteryRisk
+    ? 'Gael puede dejar de vigilar en segundo plano'
+    : noPermission
+      ? 'Ubicación desactivada'
+      : 'Monitoreo en pausa';
+  const cta = batteryRisk ? 'Corregir' : permission === 'undetermined' ? 'Permitir' : 'Ajustes';
 
   const fix = async () => {
+    if (batteryRisk) {
+      openBatterySettings().catch(() => {});
+      return;
+    }
     if (permission === 'undetermined') {
       const res = await requestPermissions();
       if (!res.foreground) Linking.openSettings();
@@ -50,14 +66,21 @@ export function RadarCard({ alarms }: RadarCardProps) {
           borderBottomColor: colors.line,
         },
       ]}>
-      <Icon name="locationOff" size={18} color={colors.warning} strokeWidth={2.1} />
+      <Icon
+        name={batteryRisk ? 'bolt' : 'locationOff'}
+        size={18}
+        color={colors.warning}
+        strokeWidth={2.1}
+      />
       <View style={styles.text}>
-        <AppText variant="callout" style={styles.title} numberOfLines={1}>
+        <AppText variant="callout" style={styles.title} numberOfLines={batteryRisk ? 2 : 1}>
           {title}
         </AppText>
-        <AppText variant="caption" color={colors.inkSoft} numberOfLines={1}>
-          Actívala para recibir avisos al llegar.
-        </AppText>
+        {batteryRisk ? null : (
+          <AppText variant="caption" color={colors.inkSoft} numberOfLines={1}>
+            Actívala para recibir avisos al llegar.
+          </AppText>
+        )}
       </View>
       <Pressable
         onPress={fix}
@@ -72,6 +95,19 @@ export function RadarCard({ alarms }: RadarCardProps) {
           {cta}
         </AppText>
       </Pressable>
+      {batteryRisk ? (
+        <Pressable
+          onPress={() => {
+            batteryDismissed = true;
+            setDismissed(true);
+          }}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="Ocultar aviso"
+          style={styles.dismiss}>
+          <Icon name="close" size={18} color={colors.inkMuted} />
+        </Pressable>
+      ) : null}
     </Animated.View>
   );
 }
@@ -95,5 +131,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  dismiss: { width: 32, height: 44, alignItems: 'center', justifyContent: 'center' },
   ctaText: { fontFamily: fonts.semibold },
 });

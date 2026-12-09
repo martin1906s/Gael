@@ -8,21 +8,31 @@
  *   for the nearest 20 alarms + a battery-friendly location-updates task with an
  *   Android foreground service, as a robust fallback for missed region events.
  */
+import * as BackgroundTask from 'expo-background-task';
 import * as Location from 'expo-location';
 import { LocationActivityType } from 'expo-location';
 import * as Notifications from 'expo-notifications';
 import { IosAuthorizationStatus } from 'expo-notifications';
+import { AppState } from 'react-native';
 
 import { distanceMeters } from '@/lib/geo';
 import { useAlarms } from '@/store/alarms';
 import { palette } from '@/theme/tokens';
 import type { GeoAlarm } from '@/types/alarm';
 
-import { GEOFENCE_TASK, LOCATION_TASK, MAX_GEOFENCES, NEAR_BAND_METERS } from './constants';
+import {
+  GEOFENCE_TASK,
+  LOCATION_TASK,
+  MAX_GEOFENCES,
+  NEAR_BAND_METERS,
+  REARM_INTERVAL_MINUTES,
+  REARM_TASK,
+} from './constants';
 import { nearestEdgeDistance } from './evaluate';
-import { processFix } from './process';
+import { clearProgress, processFix } from './process';
+import { isArmed } from './schedule';
 import { setEngineLocation, useEngineStore, type EngineMode, type PermissionState } from './status';
-import { backgroundSupported } from './tasks';
+import { backgroundSupported } from './support';
 
 // ── Permissions ──────────────────────────────────────────────────────────────
 
@@ -66,6 +76,30 @@ let fgSub: Location.LocationSubscription | null = null;
 let fgBand: Band | null = null;
 
 const enabledAlarms = () => useAlarms.getState().alarms.filter((a) => a.enabled);
+const armedAlarms = () => {
+  const now = new Date();
+  return useAlarms.getState().alarms.filter((a) => isArmed(a, now));
+};
+const armedSignature = () =>
+  armedAlarms()
+    .map((a) => a.id)
+    .join(',');
+
+/** Schedule windows open and close with the clock: resync when the armed set changes. */
+let lastArmedSig = '';
+let windowTimer: ReturnType<typeof setInterval> | null = null;
+
+function checkArmedChange() {
+  if (armedSignature() !== lastArmedSig) scheduleSync(0);
+}
+
+function setWindowWatch(on: boolean) {
+  if (on && !windowTimer) windowTimer = setInterval(checkArmedChange, 60_000);
+  else if (!on && windowTimer) {
+    clearInterval(windowTimer);
+    windowTimer = null;
+  }
+}
 
 function bandFor(alarms: GeoAlarm[]): Band {
   const loc = useEngineStore.getState().location;
@@ -84,8 +118,9 @@ async function onForegroundFix(l: Location.LocationObject) {
     l.timestamp,
   );
   await processFix(l.coords);
+  checkArmedChange();
   // Distance band changed → resubscribe with the right accuracy.
-  const alarms = enabledAlarms();
+  const alarms = armedAlarms();
   if (fgSub && alarms.length && bandFor(alarms) !== fgBand) scheduleSync();
   // Many alarms → keep the 20 monitored geofences the nearest ones (re-pick every ~1 km).
   if (
@@ -199,6 +234,25 @@ async function stopBackground() {
   }
 }
 
+// ── Periodic re-arm (survives reboots and OS kills) ─────────────────────────
+
+let rearmOn: boolean | null = null;
+
+async function setRearm(on: boolean) {
+  if (!backgroundSupported || rearmOn === on) return;
+  try {
+    if (on) await BackgroundTask.registerTaskAsync(REARM_TASK, { minimumInterval: REARM_INTERVAL_MINUTES });
+    else await BackgroundTask.unregisterTaskAsync(REARM_TASK);
+    rearmOn = on;
+  } catch (e) {
+    console.warn('[engine] rearm task', e);
+  }
+}
+
+async function ensureHydrated() {
+  if (!useAlarms.persist.hasHydrated()) await useAlarms.persist.rehydrate();
+}
+
 // ── Sync ─────────────────────────────────────────────────────────────────────
 
 let syncing: Promise<void> = Promise.resolve();
@@ -220,15 +274,30 @@ export function syncMonitoring(): Promise<void> {
   return run;
 }
 
+/**
+ * Re-sync monitoring with the current store. Safe to call from a headless JS
+ * context (widget handlers, background tasks): no React, no UI.
+ */
+export async function syncNow(): Promise<void> {
+  await ensureHydrated().catch((e) => console.warn('[engine] hydrate', e));
+  await syncMonitoring();
+}
+
 async function doSync() {
+  await ensureHydrated().catch(() => {});
   const permission = await getPermissionState().catch((): PermissionState => 'denied');
-  const alarms = enabledAlarms();
+  const alarms = armedAlarms();
+  lastArmedSig = armedSignature();
+  const enabled = enabledAlarms();
+  setWindowWatch(enabled.some((a) => a.schedule));
+  await setRearm(enabled.length > 0 && permission === 'granted' && backgroundSupported);
   let mode: EngineMode = 'off';
 
   if (alarms.length > 0 && (permission === 'granted' || permission === 'foreground-only')) {
     try {
-      await startForegroundWatch(bandFor(alarms));
-      mode = 'foreground';
+      // A headless launch must not open a foreground watcher of its own.
+      if (fgSub || AppState.currentState === 'active') await startForegroundWatch(bandFor(alarms));
+      if (fgSub) mode = 'foreground';
     } catch (e) {
       console.warn('[engine] foreground watch', e);
     }
@@ -246,6 +315,7 @@ async function doSync() {
   } else {
     stopForegroundWatch();
     await stopBackground();
+    await clearProgress().catch(() => {});
   }
 
   useEngineStore.setState({ permission, mode });

@@ -1,6 +1,7 @@
 import * as Location from 'expo-location';
 import { useEffect, useRef, useState } from 'react';
 
+import { useCurrentLocation } from '@/engine';
 import type { LatLng } from '@/lib/geo';
 
 export interface PlaceLabel {
@@ -87,8 +88,92 @@ export function useReverseGeocode(coord: LatLng | null, delay = 450) {
   };
 }
 
-/** Forward geocoding with reverse-geocoded labels, up to 5 results. */
-export async function searchAddress(query: string): Promise<SearchResult[]> {
+const PHOTON_URL = 'https://photon.komoot.io/api/';
+const PHOTON_TIMEOUT_MS = 6000;
+
+interface PhotonProps {
+  osm_id?: number;
+  osm_type?: string;
+  name?: string;
+  street?: string;
+  housenumber?: string;
+  district?: string;
+  locality?: string;
+  city?: string;
+  county?: string;
+  state?: string;
+  country?: string;
+}
+
+interface PhotonFeature {
+  geometry?: { coordinates?: [number, number] };
+  properties?: PhotonProps;
+}
+
+function photonResult(f: PhotonFeature, i: number): SearchResult | null {
+  const c = f.geometry?.coordinates;
+  const p = f.properties;
+  if (!c || !p) return null;
+  const [longitude, latitude] = c;
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
+
+  const street = p.street ? `${p.street}${p.housenumber ? ` ${p.housenumber}` : ''}` : null;
+  const title = p.name ?? street ?? p.district ?? p.city ?? p.state ?? p.country;
+  if (!title) return null;
+
+  const parts = [
+    p.name ? street : null,
+    p.city ?? p.locality ?? p.district ?? p.county,
+    p.state,
+    p.country,
+  ]
+    .filter((x): x is string => !!x && x !== title)
+    .filter((x, k, arr) => arr.indexOf(x) === k);
+
+  return {
+    latitude,
+    longitude,
+    title,
+    subtitle: parts.slice(0, 3).join(', '),
+    suggestion: (p.name && p.name.length <= 32 ? p.name : null) ?? p.street ?? p.city ?? 'Mi alarma',
+    key: `${p.osm_type ?? 'x'}${p.osm_id ?? i}-${latitude.toFixed(5)}-${longitude.toFixed(5)}`,
+  };
+}
+
+async function fetchPhoton(
+  query: string,
+  lang: string,
+  bias: LatLng | null,
+  signal?: AbortSignal,
+): Promise<SearchResult[]> {
+  const params = new URLSearchParams({ q: query, limit: '6', lang });
+  if (bias) {
+    params.set('lat', bias.latitude.toFixed(4));
+    params.set('lon', bias.longitude.toFixed(4));
+  }
+  const controller = new AbortController();
+  const onAbort = () => controller.abort();
+  if (signal?.aborted) controller.abort();
+  signal?.addEventListener('abort', onAbort);
+  const timer = setTimeout(() => controller.abort(), PHOTON_TIMEOUT_MS);
+  try {
+    const res = await fetch(`${PHOTON_URL}?${params.toString()}`, { signal: controller.signal });
+    if (!res.ok) throw new Error(`photon ${res.status}`);
+    const json = (await res.json()) as { features?: PhotonFeature[] };
+    return (json.features ?? [])
+      .map(photonResult)
+      .filter((r): r is SearchResult => r != null)
+      .filter(
+        (r, i, arr) =>
+          arr.findIndex((o) => o.title === r.title && o.subtitle === r.subtitle) === i,
+      );
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', onAbort);
+  }
+}
+
+async function searchOs(query: string): Promise<SearchResult[]> {
   const found = await Location.geocodeAsync(query);
   const top = found.slice(0, 5);
   const labelled = await Promise.all(
@@ -114,6 +199,28 @@ export async function searchAddress(query: string): Promise<SearchResult[]> {
   );
 }
 
+/**
+ * Autocomplete with Photon (keyless, biased to `bias`); falls back to the OS geocoder
+ * when Photon is unreachable. Aborting `signal` rejects with the abort error.
+ */
+export async function searchAddress(
+  query: string,
+  bias: LatLng | null = null,
+  signal?: AbortSignal,
+): Promise<SearchResult[]> {
+  try {
+    try {
+      return await fetchPhoton(query, 'es', bias, signal);
+    } catch (e) {
+      if (signal?.aborted) throw e;
+      return await fetchPhoton(query, 'default', bias, signal);
+    }
+  } catch (e) {
+    if (signal?.aborted) throw e;
+    return searchOs(query);
+  }
+}
+
 export type SearchState =
   | { status: 'idle' }
   | { status: 'loading' }
@@ -121,15 +228,24 @@ export type SearchState =
   | { status: 'error' };
 
 /** Debounced address search. `submit()` searches immediately. */
-export function useAddressSearch(query: string, delay = 500) {
+export function useAddressSearch(query: string, delay = 400) {
   const [state, setState] = useState<SearchState>({ status: 'idle' });
   const reqId = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
+  const location = useCurrentLocation();
+  const biasLat = location?.latitude;
+  const biasLng = location?.longitude;
 
   const run = async (q: string) => {
     const id = ++reqId.current;
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
     setState({ status: 'loading' });
     try {
-      const results = await searchAddress(q);
+      const bias =
+        biasLat != null && biasLng != null ? { latitude: biasLat, longitude: biasLng } : null;
+      const results = await searchAddress(q, bias, controller.signal);
       if (id === reqId.current) setState({ status: 'done', results });
     } catch {
       if (id === reqId.current) setState({ status: 'error' });
@@ -138,9 +254,12 @@ export function useAddressSearch(query: string, delay = 500) {
 
   const trimmed = query.trim();
 
+  useEffect(() => () => abortRef.current?.abort(), []);
+
   useEffect(() => {
     if (trimmed.length < 3) {
       reqId.current++;
+      abortRef.current?.abort();
       return;
     }
     const timer = setTimeout(() => run(trimmed), delay);
@@ -154,6 +273,7 @@ export function useAddressSearch(query: string, delay = 500) {
     },
     reset: () => {
       reqId.current++;
+      abortRef.current?.abort();
       setState({ status: 'idle' });
     },
   };

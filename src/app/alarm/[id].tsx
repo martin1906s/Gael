@@ -26,6 +26,8 @@ import { PressableScale } from '@/components/ui/pressable-scale';
 import { useHaptics } from '@/components/ui/use-haptics';
 import { previewAlarm, useEngineStatus } from '@/engine';
 import { deltaForRadius, distanceMeters, formatDistance } from '@/lib/geo';
+import { formatSchedule } from '@/lib/schedule-format';
+import { shareAlarm } from '@/lib/share';
 import { relativeTime } from '@/lib/time';
 import { useAlarms } from '@/store/alarms';
 import { fonts, hairline, radius, space, springs } from '@/theme/tokens';
@@ -256,8 +258,11 @@ export default function AlarmDetailScreen() {
           </Animated.View>
 
           {/* Optional secondary details as open hairline rows (only when applicable) */}
-          {alarm.oneShot || alarm.speak || alarm.lastTriggeredAt ? (
+          {alarm.oneShot || alarm.speak || alarm.schedule || alarm.lastTriggeredAt ? (
             <Animated.View entering={enter(2)} style={styles.detailsList}>
+              {alarm.schedule ? (
+                <OpenDetailRow label="Horario" value={formatSchedule(alarm.schedule)} />
+              ) : null}
               {alarm.oneShot ? (
                 <OpenDetailRow label="Frecuencia" value="Solo una vez" />
               ) : null}
@@ -323,17 +328,32 @@ export default function AlarmDetailScreen() {
               </PressableScale>
             </View>
 
-            <Pressable
-              onPress={confirmDelete}
-              hitSlop={10}
-              accessibilityRole="button"
-              accessibilityLabel="Eliminar destino"
-              style={({ pressed }) => [styles.deletePlain, pressed && { opacity: 0.55 }]}>
-              <Icon name="trash" size={16} color={colors.danger} strokeWidth={2} />
-              <AppText variant="callout" color={colors.danger} style={styles.semibold}>
-                Eliminar destino
-              </AppText>
-            </Pressable>
+            <View style={styles.plainRow}>
+              <Pressable
+                onPress={() => {
+                  shareAlarm(alarm).catch(() => {});
+                }}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel="Compartir destino"
+                style={({ pressed }) => [styles.deletePlain, pressed && { opacity: 0.55 }]}>
+                <Icon name="share" size={16} color={colors.inkSoft} strokeWidth={2} />
+                <AppText variant="callout" color={colors.inkSoft} style={styles.semibold}>
+                  Compartir
+                </AppText>
+              </Pressable>
+              <Pressable
+                onPress={confirmDelete}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel="Eliminar destino"
+                style={({ pressed }) => [styles.deletePlain, pressed && { opacity: 0.55 }]}>
+                <Icon name="trash" size={16} color={colors.danger} strokeWidth={2} />
+                <AppText variant="callout" color={colors.danger} style={styles.semibold}>
+                  Eliminar destino
+                </AppText>
+              </Pressable>
+            </View>
           </Animated.View>
         </View>
       </Animated.ScrollView>
@@ -429,8 +449,12 @@ const styles = StyleSheet.create({
     gap: space.sm,
   },
   semibold: { fontFamily: fonts.semibold },
+  plainRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: space.xl,
+  },
   deletePlain: {
-    alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
