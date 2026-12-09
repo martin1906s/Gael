@@ -1,0 +1,146 @@
+# Gael — Android APK pipeline
+#
+# - Every push / PR to main: typecheck + lint + build a release APK (artifact, 14 days).
+# - Tag v* (e.g. v1.2.0): same build, published as a GitHub Release with the APK attached.
+# - Manual run: Actions ▸ "Android APK" ▸ Run workflow.
+#
+# Built locally on the runner (expo prebuild + Gradle): no EAS account or build credits needed.
+#
+# The map needs no API key (Apple Maps on iOS, MapLibre + OpenFreeMap on Android).
+#
+# Optional repository secrets (Settings ▸ Secrets and variables ▸ Actions):
+#   ANDROID_KEYSTORE_BASE64      optional — base64 of your release .jks/.keystore
+#   ANDROID_KEYSTORE_PASSWORD    optional — keystore password
+#   ANDROID_KEY_ALIAS            optional — key alias
+#   ANDROID_KEY_PASSWORD         optional — key password (defaults to the keystore password)
+# Without the keystore secrets the APK is signed with the template debug key: it installs fine
+# for testing, but use your own key for anything you distribute.
+
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write # needed to publish releases on tags
+
+jobs:
+  check:
+    name: Typecheck & lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: TypeScript
+        run: npx tsc --noEmit
+
+      - name: ESLint
+        run: npx expo lint
+
+      - name: Expo doctor
+        run: npx expo-doctor
+        continue-on-error: true
+
+  build:
+    name: Build APK
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      NODE_ENV: production
+      GRADLE_OPTS: -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g" -Dorg.gradle.daemon=false
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - run: npm ci
+
+      - name: Generate native Android project
+        run: npx expo prebuild --platform android --clean --no-install
+
+      - name: Version info
+        id: version
+        run: |
+          VERSION=$(node -p "require('./app.json').expo.version")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "name=gael-$VERSION-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Gradle assembleRelease
+        working-directory: android
+        run: |
+          ./gradlew assembleRelease \
+            -PreactNativeArchitectures=arm64-v8a,armeabi-v7a \
+            --no-daemon --stacktrace
+
+      - name: Sign with release key (if configured)
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          OUT="${{ steps.version.outputs.name }}.apk"
+          if [ -n "${KEYSTORE_B64:-}" ]; then
+            BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            "$BT/zipalign" -f -p 4 "$APK" "$RUNNER_TEMP/aligned.apk"
+            "$BT/apksigner" sign \
+              --ks "$RUNNER_TEMP/release.jks" \
+              --ks-pass env:KEYSTORE_PASSWORD \
+              --ks-key-alias "$KEY_ALIAS" \
+              --key-pass "pass:${KEY_PASSWORD:-$KEYSTORE_PASSWORD}" \
+              --out "$OUT" "$RUNNER_TEMP/aligned.apk"
+            "$BT/apksigner" verify --print-certs "$OUT" | head -3
+            rm -f "$RUNNER_TEMP/release.jks"
+            echo "Signed with release key."
+          else
+            cp "$APK" "$OUT"
+            echo "::notice::No release keystore secrets — APK is signed with the debug key."
+          fi
+          ls -lh "$OUT"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.version.outputs.name }}
+          path: ${{ steps.version.outputs.name }}.apk
+          retention-days: 14
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ steps.version.outputs.name }}.apk
+          generate_release_notes: true
