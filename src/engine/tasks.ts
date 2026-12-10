@@ -7,8 +7,10 @@
 import * as BackgroundTask from 'expo-background-task';
 import * as Location from 'expo-location';
 import { LocationGeofencingEventType } from 'expo-location';
+import * as Notifications from 'expo-notifications';
 import * as TaskManager from 'expo-task-manager';
-import { GEOFENCE_TASK, LOCATION_TASK, REARM_TASK } from './constants';
+import { GEOFENCE_TASK, LOCATION_TASK, REARM_TASK, STOP_ACTION_ID } from './constants';
+import { stopRinging } from './ringing';
 import { syncNow } from './monitor';
 import { processFix, processRegionEvent } from './process';
 import { setEngineLocation } from './status';
@@ -23,6 +25,14 @@ interface GeofenceTaskData {
 }
 
 export { backgroundSupported };
+
+// "Detener" on the alarm notification. Registered here (module top level) so it
+// also works when the app has no screen: the location service keeps the JS alive.
+Notifications.addNotificationResponseReceivedListener((res) => {
+  if (res.actionIdentifier === STOP_ACTION_ID) {
+    stopRinging().catch((e) => console.warn('[engine] stop', e));
+  }
+});
 
 if (backgroundSupported) {
   if (!TaskManager.isTaskDefined(LOCATION_TASK)) {

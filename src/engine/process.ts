@@ -68,11 +68,20 @@ async function apply(result: EvaluateResult, at: { latitude: number; longitude: 
   }
 }
 
-/** Notify, and ring in-app when the app is in the foreground. */
+/**
+ * Notify and ring. In the background (or a headless launch kept alive by the
+ * location foreground service) the looping tone plays too, so a closed app
+ * rings like a real alarm until "Detener" or the ring timeout — the channel
+ * sound alone plays only once.
+ */
 export async function fireAlarm(alarm: GeoAlarm) {
   const inApp = AppState.currentState === 'active';
-  await presentAlarmNotification(alarm, inApp).catch((e) => console.warn('[engine] notify', e));
-  if (inApp) await startRinging(alarm);
+  await presentAlarmNotification(alarm, true).catch((e) => console.warn('[engine] notify', e));
+  await startRinging(alarm).catch(async (e) => {
+    console.warn('[engine] ring', e);
+    // Audio failed: fall back to the channel sound so the alarm is still heard.
+    if (!inApp) await presentAlarmNotification(alarm, false).catch(() => {});
+  });
 }
 
 /** Early-warning chime, at most once per approach. */

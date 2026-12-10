@@ -15,7 +15,7 @@ import { AppState, Platform } from 'react-native';
 
 import { useAlarms } from '@/store/alarms';
 
-import { RING_TIMEOUT_MS } from './constants';
+import { RING_TIMEOUT_MS, STOP_ACTION_ID } from './constants';
 import { requestOneOffFix, scheduleSync, syncMonitoring } from './monitor';
 import { cancelSnoozeReminder, ensureAlarmChannel, isAlarmData, scheduleSnoozeReminder, setNotificationHandler } from './notify';
 import { consumeSnooze, serialized } from './process';
@@ -54,6 +54,8 @@ function handleResponse(res: Notifications.NotificationResponse) {
   const key = `${req.identifier}:${res.notification.date}`;
   if (handledResponses.has(key)) return;
   handledResponses.add(key);
+  // "Detener" is handled in tasks.ts (works without a screen too).
+  if (res.actionIdentifier === STOP_ACTION_ID) return;
   const data = req.content.data;
   if (!isAlarmData(data)) return;
   if (data.kind === 'approach' || data.kind === 'progress') return;
@@ -99,8 +101,9 @@ async function doInit() {
     if (s.alarms !== prev.alarms) scheduleSync();
   });
   // Permissions may have been changed in system settings while we were away.
+  // Leaving the app also re-syncs: the map-only watcher stops when nothing is armed.
   AppState.addEventListener('change', (state: string) => {
-    if (state === 'active') scheduleSync(0);
+    if (state === 'active' || state === 'background') scheduleSync(0);
   });
 
   await syncMonitoring();

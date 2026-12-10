@@ -13,8 +13,11 @@ import { palette } from '@/theme/tokens';
 import type { GeoAlarm } from '@/types/alarm';
 
 import {
+  ALARM_CATEGORY_ID,
   ALARM_CHANNEL_ID,
   APPROACH_CHANNEL_ID,
+  RINGING_CHANNEL_ID,
+  STOP_ACTION_ID,
   LEGACY_ALARM_CHANNEL_ID,
   PROGRESS_CHANNEL_ID,
   PROGRESS_NOTIFICATION_ID,
@@ -127,6 +130,16 @@ export async function ensureAlarmChannel() {
       }),
     ]),
   );
+  await Notifications.setNotificationChannelAsync(RINGING_CHANNEL_ID, {
+    ...channelBase,
+    name: 'Alarma sonando',
+    description: 'La alarma mientras suena. El tono lo reproduce Gael.',
+    sound: null,
+    bypassDnd: true,
+  });
+  await Notifications.setNotificationCategoryAsync(ALARM_CATEGORY_ID, [
+    { identifier: STOP_ACTION_ID, buttonTitle: 'Detener', options: { opensAppToForeground: false } },
+  ]).catch(() => {});
   await Notifications.setNotificationChannelAsync(APPROACH_CHANNEL_ID, {
     name: 'Aviso de cercanía',
     description: 'Un aviso suave antes de llegar.',
@@ -183,13 +196,33 @@ const baseContent = (
   sticky: false,
 });
 
-/** Show the alarm notification right now. */
+/** Channels/category exist once per process (headless launches never ran initEngine). */
+let channelsReady: Promise<void> | null = null;
+export function ensureChannelsOnce(): Promise<void> {
+  channelsReady ??= ensureAlarmChannel().catch((e) => {
+    channelsReady = null;
+    console.warn('[engine] channel', e);
+  });
+  return channelsReady;
+}
+
+/**
+ * Show the alarm notification right now.
+ * @param inApp the app plays the looping tone itself: post on the silent ringing
+ *   channel (with "Detener") instead of the tone's sounding channel.
+ */
 export async function presentAlarmNotification(alarm: GeoAlarm, inApp: boolean) {
+  await ensureChannelsOnce();
   const tone = await toneOf(alarm);
-  const channelId = Platform.OS === 'android' ? await alarmChannel(tone) : null;
+  const channelId =
+    Platform.OS === 'android' ? (inApp ? RINGING_CHANNEL_ID : await alarmChannel(tone)) : null;
+  const content = baseContent(alarm, tone, { alarmId: alarm.id, kind: 'alarm', firedAt: Date.now(), inApp });
   await Notifications.scheduleNotificationAsync({
     identifier: notificationId(alarm.id),
-    content: baseContent(alarm, tone, { alarmId: alarm.id, kind: 'alarm', firedAt: Date.now(), inApp }),
+    content: {
+      ...content,
+      ...(inApp ? { sound: false, sticky: true, categoryIdentifier: ALARM_CATEGORY_ID } : {}),
+    },
     trigger: channelId ? { channelId } : null,
   });
 }

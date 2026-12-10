@@ -16,6 +16,11 @@ export const ALARM_CHANNEL_ID = 'alarm_v2';
 /** Pre-v2 channels, deleted at startup (channel settings are immutable). */
 export const LEGACY_ALARM_CHANNEL_ID = 'alarm';
 export const APPROACH_CHANNEL_ID = 'approach';
+/** Silent max-importance channel: the app plays the looping tone itself. */
+export const RINGING_CHANNEL_ID = 'ringing_v1';
+/** Notification category with the "Detener" action. */
+export const ALARM_CATEGORY_ID = 'gael-alarm';
+export const STOP_ACTION_ID = 'stop';
 export const PROGRESS_CHANNEL_ID = 'progress';
 export const PROGRESS_NOTIFICATION_ID = 'gael-progress';
 

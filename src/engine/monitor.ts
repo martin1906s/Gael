@@ -189,12 +189,11 @@ async function startBackground(alarms: GeoAlarm[]) {
   const uSig = String(n);
   if (uSig !== updatesSig || !(await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK))) {
     await Location.startLocationUpdatesAsync(LOCATION_TASK, {
-      accuracy: Location.Accuracy.Balanced,
-      distanceInterval: 40,
-      timeInterval: 30_000, // Android
-      // Batch delivery to save battery; geofences give the fast path.
-      deferredUpdatesDistance: 75,
-      deferredUpdatesInterval: 30_000,
+      // GPS-grade fixes: "Balanced" is ~100 m on Android (cell/Wi-Fi), too coarse
+      // for small radii, and Android geofences alone are slow (minutes) to fire.
+      accuracy: Location.Accuracy.High,
+      distanceInterval: 20,
+      timeInterval: 10_000, // Android
       activityType: LocationActivityType.OtherNavigation,
       pausesUpdatesAutomatically: false,
       showsBackgroundLocationIndicator: false,
@@ -313,9 +312,14 @@ async function doSync() {
       await stopBackground();
     }
   } else {
-    stopForegroundWatch();
     await stopBackground();
     await clearProgress().catch(() => {});
+    // Nothing armed: still follow the user on the map while the app is on screen.
+    if (AppState.currentState === 'active' && permission !== 'denied' && permission !== 'undetermined') {
+      await startForegroundWatch('far').catch((e) => console.warn('[engine] foreground watch', e));
+    } else {
+      stopForegroundWatch();
+    }
   }
 
   useEngineStore.setState({ permission, mode });

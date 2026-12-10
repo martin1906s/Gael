@@ -42,6 +42,23 @@ if ($sdkNinja -and $vsNinja -and [version](& $sdkNinja.FullName --version) -lt [
   Write-Host "ninja actualizado a $(& $sdkNinja.FullName --version) (long paths)" -ForegroundColor Yellow
 }
 
+# Ninja runs (cores + 2) clang processes per native module; on machines with little free
+# memory Windows fails with "el archivo de paginación es demasiado pequeño". Put a tiny
+# wrapper (scripts\ninja-wrap.cs) in front of ninja that caps it at GAEL_NINJA_JOBS (3).
+if ($sdkNinja -and -not (Test-Path (Join-Path $sdkNinja.DirectoryName 'ninja-real.exe'))) {
+  $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+  $wrap = Join-Path $env:TEMP 'gael-ninja-wrap.exe'
+  if (Test-Path $csc) {
+    & $csc /nologo /target:exe "/out:$wrap" (Join-Path $PSScriptRoot 'ninja-wrap.cs')
+    if ($LASTEXITCODE -eq 0) {
+      Copy-Item $sdkNinja.FullName (Join-Path $sdkNinja.DirectoryName 'ninja-real.exe')
+      Copy-Item $wrap $sdkNinja.FullName -Force
+      Write-Host 'ninja limitado a 3 compilaciones simultáneas (poca memoria)' -ForegroundColor Yellow
+    }
+  }
+}
+if (-not $env:GAEL_NINJA_JOBS) { $env:GAEL_NINJA_JOBS = '3' }
+
 # Gradle cache and temp files outside the user profile (non-ASCII path) and off drive C:.
 $env:GRADLE_USER_HOME = 'D:\.gradle-gael'
 $tmp = 'D:\.tmp-gael'
