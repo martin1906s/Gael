@@ -79,7 +79,11 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      # The default package list includes the long-removed 'tools' package, which
+      # makes sdkmanager fail. Gradle downloads platforms/NDK/CMake on demand.
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
 
       - uses: gradle/actions/setup-gradle@v4
 
